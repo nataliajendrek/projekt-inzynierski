@@ -1,0 +1,18 @@
+# Pliki pomocnicze LaTeX (zostawia .tex, .bib i .pdf)
+*.aux
+*.bbl
+*.blg
+*.log
+*.out
+*.toc
+*.lof
+*.lot
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.synctex(busy)
+
+# Pliki tymczasowe R / RStudio
+.RData
+.Rhistory
+.Rproj.user/

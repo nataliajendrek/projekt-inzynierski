@@ -1,0 +1,630 @@
+\documentclass[11pt]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[polish]{babel}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{geometry}
+\usepackage{graphicx}
+\usepackage{natbib}
+\usepackage{booktabs}
+\usepackage[hidelinks]{hyperref}
+\usepackage{indentfirst}
+\usepackage{subcaption}
+\setcounter{tocdepth}{2}
+
+\geometry{margin=2.5cm}
+
+%=============================================================
+%  PREAMBUŁA -- definicje operatorów i~skrótów matematycznych
+%=============================================================
+
+% Zbiory liczbowe
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\C}{\mathbb{C}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\Q}{\mathbb{Q}}
+
+% Rozkłady i~funkcje
+\newcommand{\NNN}{\mathcal{N}}
+\newcommand{\LLL}{\mathcal{L}}
+
+% Oznaczenia statystyczne
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\PPP}{\mathbb{P}}
+\newcommand{\QE}{\widehat{Q}^{E}_{n}}
+\newcommand{\FE}{\widehat{F}^{E}_{n}}
+\newcommand{\thn}{\widehat{\theta}_n}
+
+% Zbiory indeksów
+\newcommand{\zbodjedendon}{\{1,\ldots,n\}}
+\newcommand{\zbodjedendod}{\{1,\ldots,d\}}
+\newcommand{\odjedendon}{1,\ldots,n}
+\newcommand{\odjedendod}{1,\ldots,d}
+
+% Całki i~sumy
+\newcommand{\intI}{\int_0^1}
+\newcommand{\intab}{\int_a^b}
+\newcommand{\sumin}{\sum_{i=1}^{n}}
+\newcommand{\sumjn}{\sum_{j=1}^{n}}
+\newcommand{\sumkn}{\sum_{k=1}^{n}}
+
+% Strzałki zbieżności
+\newcommand{\convpn}{\xrightarrow[n\to\infty]{P}}
+\newcommand{\convdn}{\xrightarrow[n\to\infty]{d}}
+\newcommand{\convasn}{\xrightarrow[n\to\infty]{\text{a.s.}}}
+\newcommand{\convp}{\xrightarrow[]{P}}
+\newcommand{\convd}{\xrightarrow[]{d}}
+\newcommand{\convas}{\xrightarrow[]{\text{a.s.}}}
+
+% Operatory
+\DeclareMathOperator*{\arginf}{arg\,inf}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\DeclareMathOperator{\bias}{bias}
+\DeclareMathOperator{\Cov}{Cov}
+\DeclareMathOperator{\Var}{Var}
+\DeclareMathOperator{\indicator}{\mathbbm{1}}
+
+%=============================================================
+
+\title{%
+	\textbf{Wyznaczanie optymalnych kombinacji}\\[0.2em]
+	\textbf{liniowych predyktorów maksymalizujących}\\[0.2em]
+	\textbf{częściowe pole pod krzywą ROC (pAUC)}
+}
+\author{Natalia Jendrek \\ Natalia Koczkodaj}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+\newpage
+\tableofcontents
+\newpage
+
+\section{Wstęp}
+
+Klasyfikacja binarna oparta na wielu ciągłych predyktorach stanowi jedno z~kluczowych zagadnień współczesnej statystyki stosowanej -- zarówno w~diagnostyce medycznej (łączenie wielu biomarkerów w~jeden test przesiewowy), jak i~w~analizie ryzyka finansowego (prognozowanie niewypłacalności przedsiębiorstw na podstawie wskaźników ekonomicznych). Pojedyncza cecha rzadko zapewnia jednocześnie wysoką czułość i~swoistość, dlatego w~praktyce dąży się do wyznaczenia kombinacji liniowej predyktorów, która agreguje wielowymiarową informację w~jedną, czytelną skalę ryzyka.
+
+Klasycznym narzędziem wyznaczania wag takiej kombinacji jest regresja logistyczna estymowana metodą największej wiarogodności. Jej skuteczność zależy jednak od spełnienia założeń parametrycznych dotyczących rozkładu danych i~funkcji łącza -- przy nierównych macierzach kowariancji, silnej asymetrii lub obecności obserwacji odstających może ona prowadzić do istotnego pogorszenia zdolności dyskryminacyjnych. Alternatywą niewymagającą założeń o~postaci funkcji łącza jest bezpośrednia maksymalizacja pola pod krzywą ROC (AUC). Miara ta uśrednia jednak jakość klasyfikatora po całym zakresie odsetka fałszywych alarmów ($\mathrm{FPR} \in [0, 1]$), traktując z~taką samą wagą obszary o~wysokiej oraz bardzo niskiej swoistości.
+
+W~wielu rzeczywistych zastosowaniach globalna optymalizacja AUC okazuje się niewystarczająca. W~populacyjnych badaniach przesiewowych czy systemach wczesnego ostrzegania przed bankructwem koszt fałszywego alarmu (np.~niepotrzebnej inwazyjnej diagnostyki lub błędnej oceny kondycji zdrowego przedsiębiorstwa) jest bardzo wysoki, przez co akceptowalny jest wyłącznie rygorystyczny reżim wysokiej swoistości. Problem badawczy podjęty w~projekcie dotyczy wyznaczania optymalnej kombinacji liniowej predyktorów maksymalizującej częściowe pole pod krzywą ROC ($\mathrm{pAUC}_u$) w~ograniczonym obszarze niskiego odsetka fałszywych alarmów -- przyjęto $u = 0{,}1$, co odpowiada swoistości nie mniejszej niż $90\%$.
+
+Celem projektu jest teoretyczna oraz empiryczna ocena skuteczności predykcyjnej, stabilności numerycznej i~kosztu obliczeniowego czterech metod estymacji kombinacji liniowej:
+\begin{itemize}
+	\item klasycznej regresji logistycznej,
+	\item bezpośredniej maksymalizacji empirycznego AUC za pomocą algorytmu Neldera--Meada,
+	\item dwóch algorytmów dedykowanych maksymalizacji częściowego pola pAUC zaproponowanych przez \citet{Yu2015}: przeszukiwania jednowymiarowej siatki oraz iteracyjnej procedury punktu stałego.
+\end{itemize}
+Szczególny nacisk położono na zbadanie zachowania powyższych procedur zarówno przy spełnieniu założeń normalności, jak i~w~warunkach ich celowego naruszenia (nierówne kowariancje, skośność, ciężkie ogony) oraz w~konfrontacji ze zróżnicowanymi danymi rzeczywistymi.
+
+\bigskip
+
+Dalszą część pracy podzielono na cztery rozdziały:
+
+\begin{enumerate}
+	\item W~\hyperref[sec:metodologia]{\textbf{Rozdziale~\ref*{sec:metodologia}}} przedstawiono zaplecze teoretyczne problemu: semiparametryczny uogólniony model liniowy, optymalność kombinacji liniowej wynikającą z~lematu Neymana--Pearsona oraz kwestię identyfikowalności skali. Zdefiniowano krzywą ROC, pełne pole AUC oraz częściowe pole $\mathrm{pAUC}_u$, szczegółowo omówiono cztery porównywane estymatory i~uzasadniono rezygnację z~wygładzonego estymatora SAUC.
+	\item W~\hyperref[sec:symulacje]{\textbf{Rozdziale~\ref*{sec:symulacje}}} opisano i~przeanalizowano badanie symulacyjne Monte Carlo ($M = 10\,000$ powtórzeń) przeprowadzone dla czterech scenariuszy generowania danych (wielowymiarowy rozkład normalny o~równych i~nierównych macierzach kowariancji, silnie skośny rozkład log-normalny oraz rozkład $t$-Studenta o~ciężkich ogonach z~$3$ stopniami swobody) oraz trzech liczebności próby ($n \in \{20, 40, 80\}$ na klasę). Oceny predykcyjnego pAUC i~AUC dokonano na dużych, niezależnych próbach testowych ($n_{\text{test}} = 2000$ na klasę), analizując dodatkowo odsetek zbieżności oraz czas wykonania metod.
+	\item W~\hyperref[sec:dane_rzeczywiste]{\textbf{Rozdziale~\ref*{sec:dane_rzeczywiste}}} zweryfikowano badane podejścia w~schemacie walidacji krzyżowej na trzech zróżnicowanych zbiorach rzeczywistych z~dziedziny medycyny oraz finansów:
+	\begin{itemize}
+		\item \textit{Breast Tissue} \citep{misc_breast_tissue_192} -- pomiary impedancji elektrycznej $106$ próbek świeżo pobranej tkanki piersi, wykorzystane do rozróżniania tkanki nowotworowej od pozostałych typów tkanek ($d = 7$ cech),
+		\item \textit{Parkinson's Disease} \citep{parkinsons_174} -- charakterystyki akustyczne $195$ nagrań głosu pochodzących od $32$ pacjentów, służące wykrywaniu choroby Parkinsona ($d = 6$ cech, z~zastosowaniem grupowej walidacji krzyżowej na poziomie pacjenta),
+		\item \textit{Polish Companies Bankruptcy} \citep{polish_companies_bankruptcy_365} -- wskaźniki finansowe $5888$ sprawozdań polskich przedsiębiorstw (zbiór dla piątego roku okresu obserwacji, odpowiadający prognozie upadłości z~rocznym wyprzedzeniem; $d = 6$ cech).
+	\end{itemize}
+	\item W~\hyperref[sec:podsumowanie]{\textbf{Rozdziale~\ref*{sec:podsumowanie}}} podsumowano uzyskane wyniki z~części symulacyjnej i~empirycznej, sformułowano praktyczne zalecenia dotyczące wyboru metody w~zależności od charakterystyki danych oraz wskazano główne ograniczenia analizowanych algorytmów.
+\end{enumerate}
+
+\newpage 
+
+
+\section{Opis metodologii}
+\label{sec:metodologia}
+
+\subsection{Model statystyczny, optymalność kombinacji liniowej i~identyfikowalność skali}
+
+W~pracy rozważono problem klasyfikacji binarnej, w~którym dla każdej z~$n$ obserwacji mierzony jest $d$-wymiarowy wektor ciągłych predyktorów (biomarkerów) $X = (X_1, \ldots, X_d)^\top \in \R^d$ oraz binarna zmienna objaśniana $Y \in \{0, 1\}$. Przyjęto konwencję, zgodnie z~którą $Y = 1$ oznacza klasę pozytywną (np.~pacjentów chorych lub przedsiębiorstwa zagrożone upadłością), natomiast $Y = 0$ klasę negatywną (grupę kontrolną). Niech $D$ oraz $H$ oznaczają zbiory indeksów obserwacji należących odpowiednio do klasy pozytywnej (o~liczebności $n_D$) oraz negatywnej (o~liczebności $n_H$), a~$X^D$ i~$X^H$ odpowiadające im wektory losowe cech.
+
+Ponieważ pojedynczy predyktor rzadko zapewnia jednocześnie satysfakcjonującą czułość i~swoistość, podstawowym celem analizy jest redukcja wymiaru poprzez skonstruowanie skalarnego wskaźnika ryzyka w~postaci kombinacji liniowej:
+\begin{equation}
+	L_\beta(X) = \beta^\top X = \beta_1 X_1 + \beta_2 X_2 + \cdots + \beta_d X_d,
+	\label{eq:linear_score}
+\end{equation}
+gdzie $\beta = (\beta_1, \ldots, \beta_d)^\top \in \R^d$ jest wektorem nieznanych wag. Reguła decyzyjna klasyfikuje obserwację do klasy pozytywnej, gdy $L_\beta(X) > c$ dla ustalonego progu odcięcia $c \in \R$.
+
+Teoretyczne uzasadnienie ograniczenia się do kombinacji liniowych dostarcza semiparametryczny uogólniony model liniowy (ang.~\textit{generalized linear model}, GLM):
+\begin{equation}
+	\PPP(Y = 1 \mid X) = g(\beta^\top X),
+	\label{eq:semiparam_glm}
+\end{equation}
+w~którym $g : \R \to (0, 1)$ jest nieznaną, ściśle rosnącą funkcją łącza \citep{Pepe2006, Ma2007}. Jeżeli zależność~\eqref{eq:semiparam_glm} jest spełniona, to na mocy lematu Neymana--Pearsona reguły oparte na funkcji ryzyka $\PPP(Y = 1 \mid X)$ -- a~więc również na każdej jej ściśle rosnącej transformacji, w~tym na kombinacji liniowej $L_\beta(X)$ -- są bezwzględnie optymalne \citep{Pepe2006}. Oznacza to, że żaden inny klasyfikator oparty na wektorze $X$ nie może osiągnąć punktu leżącego powyżej krzywej ROC wyznaczonej przez $L_\beta(X)$: dla ustalonego odsetka fałszywych alarmów reguła $L_\beta(X) > c$ maksymalizuje czułość, a~dla ustalonej czułości minimalizuje odsetek fałszywych alarmów. Ponadto optymalność krzywej ROC w~całej jej dziedzinie implikuje minimalizację całkowitego błędu klasyfikacji oraz oczekiwanego kosztu błędów obu rodzajów, niezależnie od relatywnych wag przypisanych błędom pierwszego i~drugiego rodzaju \citep{Pepe2006}.
+
+Istotną własnością podejścia opartego na krzywej ROC jest jego niezmienniczość względem schematu pobierania próby. W~badaniach biomedycznych i~ekonomicznych często stosuje się badania kliniczno-kontrolne (ang.~\textit{case-control}), w~których liczebności $n_D$ i~$n_H$ dobiera się retrospektywnie, przez co nie odzwierciedlają one rzeczywistej częstości występowania klasy pozytywnej w~populacji. Ponieważ zarówno regresja logistyczna (z~wyjątkiem wyrazu wolnego; \citealp{Prentice1979}), jak i~kryteria oparte na krzywej ROC warunkują względem statusu $Y$, obie klasy metod umożliwiają zgodną estymację wektora wag $\beta$ również w~danych retrospektywnych \citep{Pepe2006}.
+
+W~modelu~\eqref{eq:semiparam_glm} wektor $\beta$ jest identyfikowalny wyłącznie z~dokładnością do dodatniej stałej skalującej: dla dowolnego $a > 0$ reguły $L_\beta(X) > c$ oraz $L_{a\beta}(X) > ac$ wyznaczają identyczne uporządkowanie obserwacji oraz tę samą krzywą ROC \citep{Pepe2006}. W~literaturze problem ten rozwiązuje się często poprzez tzw.~kotwiczenie (ang.~\textit{anchor marker}), czyli narzucenie warunku $\beta_1 = 1$ \citep{Pepe2006, Ma2007}. Podejście to wymaga jednak wstępnego wskazania zmiennej silnie skorelowanej ze statusem $Y$ -- wybór słabego predyktora jako kotwicy prowadzi do dużego obciążenia i~wariancji estymatora \citep{Ma2007}. Z~tego względu w~niniejszym projekcie problem identyfikowalności skali (ang.~\textit{scale constraint}) rozwiązano poprzez standaryzację każdego wyestymowanego wektora wag normą maksimum \citep{Yu2015}:
+\begin{equation}
+	\hat{\beta}_{\text{std}} = \frac{\hat{\beta}}{\max_{j \in \{\odjedendod\}} |\hat{\beta}_j|}.
+	\label{eq:scale_constraint}
+\end{equation}
+Dzielenie przez dodatnią stałą zachowuje oryginalne znaki wszystkich współczynników oraz przebieg krzywej ROC, sprowadzając jednocześnie estymatory ze wszystkich porównywanych metod do wspólnego przedziału $[-1, 1]$.
+
+\subsection{Krzywa ROC, pełne pole AUC oraz częściowe pole pAUC}
+
+Dla zadanego progu odcięcia $c \in \R$ dokładność klasyfikatora opartego na wskaźniku $L_\beta(X)$ opisują dwie miary: czułość (ang.~\textit{True Positive Rate}, TPR) oraz odsetek fałszywych alarmów (ang.~\textit{False Positive Rate}, FPR, równy $1 - \text{swoistość}$):
+\begin{equation}
+	\mathrm{TPR}(c) = \PPP(\beta^\top X > c \mid Y = 1),
+	\qquad
+	\mathrm{FPR}(c) = \PPP(\beta^\top X > c \mid Y = 0).
+\end{equation}
+Krzywa ROC (ang.~\textit{Receiver Operating Characteristic}) jest parametrycznym wykresem zbioru punktów $\{(\mathrm{FPR}(c), \mathrm{TPR}(c)) : c \in (-\infty, \infty)\}$, który można równoważnie zapisać jako funkcję $\mathrm{ROC}(t) = \mathrm{TPR}(\mathrm{FPR}^{-1}(t))$ dla $t \in [0, 1]$. Krzywa ROC jest niezmiennicza względem jednostek pomiarowych predyktorów i~stanowi uniwersalną, rangową skalę porównywania klasyfikatorów \citep{Pepe2006}.
+
+Najpowszechniejszym syntetycznym wskaźnikiem jakości klasyfikatora jest całkowite pole pod krzywą ROC (ang.~\textit{Area Under the Curve}, AUC):
+\begin{equation}
+	\mathrm{AUC}(\beta) = \intI \mathrm{ROC}(t)\,dt = \PPP(\beta^\top X^D > \beta^\top X^H) + \frac{1}{2}\PPP(\beta^\top X^D = \beta^\top X^H),
+	\label{eq:pop_auc}
+\end{equation}
+interpretowane jako prawdopodobieństwo, że losowo wybrana obserwacja z~klasy pozytywnej uzyska wyższą wartość wskaźnika $L_\beta(X)$ niż losowo wybrana obserwacja z~klasy negatywnej (z~poprawką $0{,}5$ odpowiadającą losowemu rozstrzygnięciu remisów). Nieparametrycznym, nieobciążonym estymatorem $\mathrm{AUC}(\beta)$ jest dwupróbkowa statystyka U~Manna--Whitneya \citep{Pepe2006}:
+\begin{equation}
+	\widehat{\mathrm{AUC}}(\beta) = \frac{1}{n_D n_H} \sum_{i \in D} \sum_{j \in H} \left[ I(\beta^\top X_i > \beta^\top X_j) + \frac{1}{2} I(\beta^\top X_i = \beta^\top X_j) \right],
+	\label{eq:emp_auc}
+\end{equation}
+gdzie $I(\cdot)$ oznacza funkcję indykatorową.
+
+Istotnym ograniczeniem globalnego indeksu AUC jest całkowanie krzywej ROC w~całym przedziale $\mathrm{FPR} \in [0, 1]$, co przypisuje jednakową wagę obszarom o~wysokiej oraz bardzo niskiej swoistości. W~wielu zagadnieniach praktycznych -- takich jak populacyjne badania przesiewowe w~onkologii czy identyfikacja podmiotów zagrożonych niewypłacalnością -- akceptowalny jest wyłącznie bardzo niski odsetek fałszywych alarmów, ponieważ koszt błędnego zaklasyfikowania obserwacji negatywnej jako pozytywnej (np.~niepotrzebna inwazyjna biopsja) jest wysoki \citep{Yu2015}. Dwa klasyfikatory o~zbliżonym pełnym polu AUC mogą zachowywać się skrajnie różnie w~obszarze wysokiej swoistości, a~globalna optymalizacja po całym przedziale $[0, 1]$ prowadzi wówczas do rozwiązań suboptymalnych w~rejonie istotnym praktycznie.
+
+Odpowiedzią na ten problem jest częściowe pole pod krzywą ROC (ang.~\textit{partial AUC}, pAUC; \citealp{McClish1989}), ograniczające analizę do istotnego przedziału $\mathrm{FPR} \in [0, u]$ (tj.~swoistości nie mniejszej niż $1 - u$):
+\begin{equation}
+	\mathrm{pAUC}_u(\beta) = \int_0^u \mathrm{ROC}(t)\,dt.
+	\label{eq:pauc}
+\end{equation}
+W~niniejszej pracy przyjęto $u = 0{,}1$, co odpowiada wymaganiu co najmniej $90\%$ swoistości. Warto podkreślić skalę tej miary: w przeciwieństwie do pełnego pola $\text{AUC} \in [0, 1]$, maksymalna możliwa wartość częściowego pola wynosi $\text{pAUC}_u = u$, natomiast klasyfikator losowy (przekątna wykresu ROC) osiąga wartość $\frac{1}{2}u^2$. Dla przyjętego progu $u = 0{,}1$ oznacza to zakres od $0{,}005$ (klasyfikacja losowa) do $0{,}100$ (klasyfikator idealny). W konsekwencji pozornie niewielkie różnice bezwzględne -- np. rzędu $0{,}006$ -- odpowiadają w rzeczywistości wzrostowi średniej czułości o $6$ punktów procentowych w obszarze wysokiej swoistości. 
+
+Do nieparametrycznej estymacji częściowego pola na niezależnych danych testowych stosuje się estymator zaproponowany przez \citet{Dodd2003}:
+\begin{equation}
+	\widehat{\mathrm{pAUC}}_u(\hat{\beta}) = \frac{1}{n_D n_H} \sum_{i \in D} \sum_{j \in H} I\left(C_i^D > C_j^H\right) I\left(C_j^H > q(u)\right),
+	\label{eq:emp_pauc}
+\end{equation}
+gdzie $C_i^D = \hat{\beta}^\top X_i$ ($i \in D$), $C_j^H = \hat{\beta}^\top X_j$ ($j \in H$), a~$q(u)$ oznacza kwantyl rzędu $1 - u$ wskaźnika $C^H$ w~grupie negatywnej \citep{Yu2015}.
+
+Należy podkreślić, że ocena jakości kombinacji $\hat{\beta}$ na tym samym zbiorze danych, na którym wyestymowano wagi (tzw.~obciążenie podstawieniowe, ang.~\textit{re-substitution bias}), prowadzi do systematycznego przeszacowania skuteczności klasyfikatora \citep{Yu2015}. Z~tego powodu w~części symulacyjnej i~empirycznej zastosowano wyłącznie \textbf{predykcyjne pAUC} (oraz predykcyjne AUC), wyznaczane nieparametrycznie za pomocą pakietu \texttt{pROC} \citep{Robin2011} na niezależnych próbach testowych lub w~schemacie walidacji krzyżowej.
+
+\subsection{Klasyczne podejścia: regresja logistyczna i maksymalizacja empirycznego AUC}
+
+Jako metody odniesienia w projekcie uwzględniono dwa fundamentalne podejścia znane z~literatury statystycznej: parametryczną maksymalizację wiarogodności oraz nieparametryczną maksymalizację pełnego pola AUC.
+
+\subsubsection{Regresja logistyczna (\texttt{LOGIT})}
+Regresja logistyczna stanowi szczególny przypadek modelu~\eqref{eq:semiparam_glm}, w~którym zakłada się logitową funkcję łącza, tj.:
+\begin{equation}
+	\operatorname{logit}\PPP(Y = 1 \mid X) = \ln\frac{\PPP(Y = 1 \mid X)}{1 - \PPP(Y = 1 \mid X)} = \alpha_0 + \beta^\top X.
+	\label{eq:logit_model}
+\end{equation}
+Parametry $(\alpha_0, \beta)$ estymuje się metodą największej wiarogodności (MLE), maksymalizując funkcję log-wiarogodności:
+\begin{equation}
+	\ln \LLL(\alpha_0, \beta) = \sum_{i \in D} (\alpha_0 + \beta^\top X_i) - \sum_{k=1}^{n} \ln\left(1 + \exp(\alpha_0 + \beta^\top X_k)\right).
+	\label{eq:logit_ll}
+\end{equation}
+Jeżeli model~\eqref{eq:logit_model} jest poprawnie wyspecyfikowany (co zachodzi m.in.~dla wielowymiarowych rozkładów normalnych o~równych macierzach kowariancji), estymator MLE jest zgodny i~asymptotycznie efektywny \citep{Pepe2006}. Regresja logistyczna optymalizuje jednak dopasowanie prawdopodobieństw, a~nie separację rangową obserwacji. Gdy założenie o~logistycznej funkcji łącza nie jest spełnione (np.~przy nierównych macierzach kowariancji, silnej asymetrii lub obecności obserwacji odstających), estymator MLE traci zgodność i~może ulegać silnemu obciążeniu. Jak wykazali \citet{Pepe2006}, w~skrajnych przypadkach kombinacja wyznaczona przez regresję logistyczną osiąga gorsze AUC niż pojedynczy biomarker, mimo wzrostu wartości log-wiarogodności.
+
+\subsubsection{Bezpośrednia maksymalizacja empirycznego AUC (\texttt{AUC\_EMPIRICAL})}
+Naturalną alternatywą dla podejścia wiarogodnościowego jest bezpośrednie użycie empirycznego AUC jako funkcji celu \citep{Pepe2006}:
+\begin{equation}
+	\hat{\beta}^{\mathrm{AUC}} = \operatorname*{arg\,max}_{\beta \in \R^d} \widehat{\mathrm{AUC}}(\beta).
+	\label{eq:auc_est}
+\end{equation}
+Estymator ten jest szczególnym przypadkiem estymatora maksymalnej korelacji rangowej (ang.~\textit{Maximum Rank Correlation}, MRC) wprowadzonego przez \citet{Han1987}. Przy łagodnych warunkach regularności (m.in.~ciągłości co najmniej jednego predyktora) estymator $\hat{\beta}^{\mathrm{AUC}}$ jest zgodny i~asymptotycznie normalny w~tempie $\sqrt{n}$ w~całej klasie semiparametrycznych modeli~\eqref{eq:semiparam_glm}, bez konieczności specyfikacji funkcji łącza $g$ \citep{Sherman1993, Pepe2006}. Co więcej, nawet w~przypadku naruszenia modelu~\eqref{eq:semiparam_glm}, metoda ta w~dużych próbach wyznacza optymalną kombinację liniową w~sensie maksymalizacji AUC i~z~definicji chroni przed uzyskaniem wyniku gorszego niż najlepszy pojedynczy predyktor \citep{Pepe2006}.
+
+Główną trudnością estymatora~\eqref{eq:auc_est} jest jego złożoność obliczeniowa. Ponieważ $\widehat{\mathrm{AUC}}(\beta)$ jest sumą funkcji indykatorowych, stanowi funkcję schodkową (nieciągłą i~nieróżniczkowalną), przez co klasyczne metody gradientowe nie mają zastosowania, a~koszt bezpośredniego przeszukiwania siatki rośnie wykładniczo jako $O(n^d)$ \citep{Ma2007}. W~niniejszym projekcie, z~uwagi na umiarkowaną liczbę cech, do maksymalizacji~\eqref{eq:auc_est} zastosowano bezgradientowy algorytm sympleksowy Neldera--Meada, inicjalizowany wektorem wag z~regresji logistycznej.
+
+\subsubsection{Wygładzony estymator SAUC i~uzasadnienie jego pominięcia} 
+
+W~literaturze problem nieróżniczkowalności empirycznego AUC rozwiązuje się m.in.~poprzez estymator SAUC (ang.~\textit{Sigmoid AUC}; \citealp{Ma2007}), w~którym funkcję indykatorową w~\eqref{eq:emp_auc} zastępuje się gładką aproksymacją sigmoidalną $s_n(x) = [1 + \exp(-x / \sigma_n)]^{-1}$ z~parametrem wygładzania $\sigma_n \to 0$, maksymalizując funkcję celu:
+\begin{equation}
+	R_n(\beta) = \frac{1}{n_D n_H} \sum_{i \in D} \sum_{j \in H} s_n\!\left(\beta^\top(X_i - X_j)\right).
+	\label{eq:sauc}
+\end{equation}
+Estymator ten umożliwia stosowanie metod gradientowych oraz zachowuje $\sqrt{n}$-zgodność i~asymptotyczną normalność o~efektywności równej oryginalnemu estymatorowi AUC \citep{Ma2007}. Początkowo rozważano włączenie metody SAUC do głównego badania symulacyjnego. Już jednak podczas wstępnego uruchomienia dla $M = 10$ powtórzeń zauważono, że metoda ta znacznie wydłuża czas obliczeń, a~przy standardowych limitach iteracji nie osiąga zbieżności nawet w~przypadku spełnionych założeń modelu. Po oszacowaniu liczby iteracji niezbędnych do uzyskania zbieżności okazało się, że samo wyznaczenie estymatora SAUC wydłużyłoby pełną symulację Monte Carlo o~około $70$ godzin. Ponieważ głównym celem projektu jest ocena metod maksymalizacji częściowego pola pAUC -- zestawionych już z~regresją logistyczną oraz bezpośrednią maksymalizacją empirycznego AUC -- uznano, że tak duże wydłużenie etapu symulacji nie daje proporcjonalnej wartości informacyjnej, i~zrezygnowano z~uwzględnienia tej metody w~dalszych eksperymentach. 
+\subsection{Maksymalizacja częściowego pola pAUC: algorytmy Yu i~Parka}
+
+Głównym przedmiotem analizy projektu są dwie procedury dedykowane bezpośredniej maksymalizacji częściowego pola $\mathrm{pAUC}_u(\beta)$, zaproponowane przez \citet{Yu2015}.
+
+\subsubsection{Model binormalny i~warunek konieczny ekstremum}
+Punktem wyjścia do wyprowadzenia obu algorytmów jest założenie wielowymiarowej normalności (ang.~\textit{multivariate normal distribution}, MND) wektorów cech w~obu grupach:
+\begin{equation}
+	X^H \sim \NNN(\mu_x, \Sigma_x), \qquad X^D \sim \NNN(\mu_y, \Sigma_y),
+\end{equation}
+gdzie $\mu_x, \mu_y \in \R^d$ są wektorami wartości oczekiwanych, a~$\Sigma_x, \Sigma_y \in \R^{d \times d}$ dodatnio określonymi macierzami kowariancji. Dla dowolnego wektora wag $\beta \in \R^d$ jednowymiarowe kombinacje liniowe zachowują rozkład normalny:
+\begin{equation}
+	C^H = \beta^\top X^H \sim \NNN(\beta^\top \mu_x, \beta^\top \Sigma_x \beta),
+	\qquad
+	C^D = \beta^\top X^D \sim \NNN(\beta^\top \mu_y, \beta^\top \Sigma_y \beta).
+\end{equation}
+W~takim modelu (tzw.~modelu binormalnym) krzywa ROC przyjmuje jawną postać analityczną dla każdego $t \in [0, 1]$ \citep{Yu2015}:
+\begin{equation}
+	\mathrm{ROC}(t) = 1 - \Phi\left( \frac{\sqrt{\beta^\top \Sigma_x \beta}\,\Phi^{-1}(1 - t) - \beta^\top(\mu_y - \mu_x)}{\sqrt{\beta^\top \Sigma_y \beta}} \right),
+	\label{eq:binormal_roc}
+\end{equation}
+gdzie $\Phi(\cdot)$ oznacza dystrybuantę standardowego rozkładu normalnego $\NNN(0, 1)$.
+
+Klasyczny wynik \citet{Su1993} pokazuje, że w~modelu binormalnym pełne pole AUC maksymalizuje kombinacja liniowa proporcjonalna do:
+\begin{equation}
+	\beta^{\mathrm{SL}} = (\Sigma_x + \Sigma_y)^{-1}(\mu_y - \mu_x).
+	\label{eq:su_liu}
+\end{equation}
+Jeżeli macierze kowariancji są proporcjonalne ($\Sigma_x = k \Sigma_y$), rozwiązanie~\eqref{eq:su_liu} jest \emph{jednostajnie optymalne} na całej krzywej ROC, a~zatem maksymalizuje również $\mathrm{pAUC}_u(\beta)$ dla każdego $u \in (0, 1]$ \citep{Su1993, Yu2015}. Gdy jednak struktury kowariancji w~grupach różnią się ($\Sigma_x \not\propto \Sigma_y$), optymalna w~sensie teorii Bayesa granica decyzyjna staje się kwadratowa, a~kombinacja liniowa maksymalizująca pełne AUC nie jest na ogół optymalna w~obszarze wysokiej swoistości. W~takich warunkach metody globalne (jak \texttt{LOGIT} czy \texttt{AUC\_EMPIRICAL}) dopasowują jedną stałą hiperpłaszczyznę dla całej przestrzeni cech, podczas gdy procedury maksymalizujące $\mathrm{pAUC}_u$ wyznaczają wektor wag $\beta(u)$ zależny od progu $u$, przypisując większe wagi predyktorom najlepiej separującym ogony rozkładów zamiast ich obszarów środkowych.
+
+Różniczkując całkę $\mathrm{pAUC}_u(\beta) = \int_0^u \mathrm{ROC}(t)\,dt$ z~wykorzystaniem wzoru~\eqref{eq:binormal_roc} i~przyrównując gradient do zera ($\partial \mathrm{pAUC}_u(\beta) / \partial \beta = 0$), \citet{Hsu2013} wyprowadzili warunek konieczny pierwszego rzędu na wektor maksymalizujący pAUC. Musi być on proporcjonalny do:
+\begin{equation}
+	\beta \propto \left(w_1(\beta)\Sigma_x + w_2(\beta)\Sigma_y\right)^{-1}(\mu_y - \mu_x),
+	\label{eq:hsu_hsueh_cond}
+\end{equation}
+gdzie skalarne wagi $w_1(\beta)$ oraz $w_2(\beta)$ dane są wzorami:
+\begin{align}
+	w_1(\beta) &= c_1 \frac{\beta^\top(\mu_y - \mu_x)}{\sqrt{\beta^\top \Sigma_x \beta} + \sqrt{\beta^\top \Sigma_y \beta}} + c_2\,\beta^\top \Sigma_y \beta, \label{eq:w1} \\
+	w_2(\beta) &= c_1 \frac{\beta^\top(\mu_y - \mu_x)}{\sqrt{\beta^\top \Sigma_x \beta} + \sqrt{\beta^\top \Sigma_y \beta}} - c_2\,\beta^\top \Sigma_x \beta, \label{eq:w2}
+\end{align}
+przy czym wielkości pomocnicze wynoszą:
+\begin{align}
+	c_1 &= \sqrt{2\pi}\,\sigma\,\Phi\!\left(\frac{v - \Phi^{-1}(1 - u)}{\sigma}\right), &
+	c_2 &= \sigma^2 \exp\!\left(-\frac{(\Phi^{-1}(1 - u) - v)^2}{2\sigma^2}\right) \frac{1}{\sqrt{\beta^\top \Sigma_x \beta}\,\beta^\top \Sigma_y \beta}, \nonumber \\
+	v &= \frac{\beta^\top(\mu_y - \mu_x)\sqrt{\beta^\top \Sigma_x \beta}}{\beta^\top(\Sigma_x + \Sigma_y)\beta}, &
+	\sigma^2 &= \frac{\beta^\top \Sigma_y \beta}{\beta^\top(\Sigma_x + \Sigma_y)\beta}.
+	\label{eq:aux_params}
+\end{align}
+Równanie~\eqref{eq:hsu_hsueh_cond} jest równaniem uwikłanym (wagi $w_1, w_2$ zależą nieliniowo od samego wektora $\beta$ oraz progu $u$), przez co nie posiada rozwiązania w~postaci zamkniętej. \citet{Yu2015} zauważyli jednak, że skalarność wag $w_1(\beta)$ i~$w_2(\beta)$ pozwala skonstruować dwa efektywne obliczeniowo algorytmy numeryczne.
+
+\subsubsection{Algorytm I: przeszukiwanie jednowymiarowej siatki (\texttt{pAUC\_ALG1})}
+Wykorzystując niezmienniczość krzywej ROC względem dodatniego skalowania, \citet{Yu2015} znormalizowali wagi w~\eqref{eq:hsu_hsueh_cond} przez $\hat{w} = \max(|w_1|, |w_2|)$, co redukuje wielowymiarowy problem optymalizacyjny do przeszukania czterech jednowymiarowych przedziałów w~przestrzeni kierunków, sparametryzowanych przez $\alpha \in [-1, 1]$. Procedura przebiega w~następujących krokach:
+\begin{enumerate}
+	\item Wyznaczyć próbkowe wektory średnich $\hat{\mu}_x, \hat{\mu}_y$ oraz próbkowe macierze kowariancji $S_x, S_y$ oddzielnie dla klasy negatywnej i~pozytywnej.
+	\item Dla zadanej siatki wartości $\alpha \in [-1, 1]$ wygenerować zbiory wektorów kandydujących:
+	\begin{align*}
+		A_1 &= \{(\alpha S_x + S_y)^{-1}(\hat{\mu}_y - \hat{\mu}_x)\}, &
+		A_2 &= \{(\alpha S_x - S_y)^{-1}(\hat{\mu}_y - \hat{\mu}_x)\}, \\
+		A_3 &= \{(\alpha S_y + S_x)^{-1}(\hat{\mu}_y - \hat{\mu}_x)\}, &
+		A_4 &= \{(\alpha S_y - S_x)^{-1}(\hat{\mu}_y - \hat{\mu}_x)\},
+	\end{align*}
+	pomijając wartości $\alpha$, dla których odpowiednia macierz jest osobliwa, a~każdy poprawny kandydat poddać standaryzacji~\eqref{eq:scale_constraint}.
+	\item Dla każdego kandydata $\beta \in A_1 \cup A_2 \cup A_3 \cup A_4$ obliczyć wartość kryterium $\widehat{\mathrm{pAUC}}_u(\beta)$ i~zwrócić wektor maksymalizujący to kryterium.
+\end{enumerate}
+
+Algorytm~I jest zgodny w~modelu binormalnym, a~dla $\Sigma_x \propto \Sigma_y$ redukuje się do rozwiązania~\eqref{eq:su_liu}. Przeszukiwanie pełnej siatki jednowymiarowej eliminuje ryzyko utknięcia w~maksimach lokalnych i~uniezależnia wynik od wyboru punktu startowego. W~oryginalnej pracy \citet{Yu2015} kandydaci oceniani byli za pomocą parametrycznej całki binormalnej; w~implementacji projektu zastąpiono ją nieparametrycznym estymatorem $\widehat{\mathrm{pAUC}}_u$ z~pakietu \texttt{pROC} \citep{Robin2011}. Ponieważ procedura nie wykorzystuje jawnych wzorów parametrycznych~\eqref{eq:w1}--\eqref{eq:aux_params} na wagi $w_1, w_2$, zachowuje wysoką odporność na odstępstwa od wielowymiarowej normalności, w~tym na rozkłady skośne.
+
+\subsubsection{Algorytm II: procedura iteracyjna punktu stałego (\texttt{pAUC\_ALG2})}
+Drugie podejście wykorzystuje warunek~\eqref{eq:hsu_hsueh_cond} jako schemat iteracji punktu stałego przy jawnym zastosowaniu parametrycznych wzorów~\eqref{eq:w1}--\eqref{eq:aux_params}:
+\begin{enumerate}
+	\item Wyznaczyć próbkowe charakterystyki $\hat{\mu}_x, \hat{\mu}_y, S_x, S_y$.
+	\item Przyjąć wektor startowy $\hat{\beta}^{(0)}$.
+	\item W~$k$-tej iteracji ($k = 1, 2, \ldots, 100$) obliczyć wagi $w_1(\hat{\beta}^{(k-1)})$ oraz $w_2(\hat{\beta}^{(k-1)})$ ze wzorów~\eqref{eq:w1}--\eqref{eq:aux_params}, a~następnie zaktualizować wektor wag:
+	\begin{equation}
+		\hat{\beta}^{(k)} = \left(w_1(\hat{\beta}^{(k-1)})S_x + w_2(\hat{\beta}^{(k-1)})S_y\right)^{-1}(\hat{\mu}_y - \hat{\mu}_x)
+	\end{equation}
+	i~zastosować standaryzację normą maksimum~\eqref{eq:scale_constraint}.
+	\item Powtarzać krok~3 do momentu spełnienia warunku stopu $\max_{j \in \{\odjedendod\}} |\hat{\beta}_j^{(k)} - \hat{\beta}_j^{(k-1)}| < 0{,}001$ (lub przerwania w~przypadku napotkania macierzy osobliwej, zerowej wariancji rzutowanej bądź przekroczenia limitu iteracji).
+\end{enumerate}
+
+W~oryginalnej propozycji \citet{Yu2015}, ze względu na potencjalną wielomodalność funkcji celu pAUC, procedurę iteracyjną uruchamia się z~$d + 1$ punktów startowych (rozwiązania Su--Liu oraz $d$ wektorów bazowych), wybierając wynik o~najwyższym pAUC. W~niniejszym projekcie zastosowano uproszczony wariant z~pojedynczym punktem startowym wyznaczonym przez regresję logistyczną, co zapewnia istotną przewagę szybkości obliczeniowej nad Algorytmem~I, ale uwidacznia wrażliwość metody na dobór inicjalizacji i~naruszenie założenia normalności -- w~przypadku małych wartości $u$, asymetrii lub obserwacji odstających algorytm może zatrzymywać się w~maksimach lokalnych bądź nie osiągać zbieżności.
+
+Wspólnym ograniczeniem algebraicznym obu algorytmów Yu i~Parka jest konieczność odwracania próbkowych macierzy kowariancji $S_x$ i~$S_y$, co wymaga spełnienia warunku wymiarowości $d < \min(n_D, n_H)$. W~zagadnieniach wysokowymiarowych ($d \ge \min(n_D, n_H)$) procedury te wymagają uprzedniej selekcji zmiennych lub regularyzacji macierzy kowariancji.
+
+
+\newpage
+
+
+\section{Eksperymenty symulacyjne}
+\label{sec:symulacje} 
+
+\subsection{Schemat badania symulacyjnego i~kryteria oceny}
+
+Aby zweryfikować zachowanie opisanych estymatorów, przeprowadzono badanie symulacyjne metodą Monte Carlo. W~ramach eksperymentu wykonano $M = 10\,000$ niezależnych powtórzeń dla każdego wariantu badania. W~każdej iteracji generowano próby o~liczebności $n \in \{20, 40, 80\}$ obserwacji na klasę (tj.~łącznie $2n \in \{40, 80, 160\}$ obserwacji) z~$d = 4$ ciągłymi predyktorami. W~obrębie pojedynczego powtórzenia wszystkie cztery metody uczono na dokładnie tej samej próbie, dzięki czemu różnice w~wynikach odzwierciedlają wyłącznie własności samych estymatorów.
+
+\bigskip
+
+Rozważono cztery scenariusze generowania danych, różniące się stopniem spełnienia założeń modelu binormalnego:
+\begin{enumerate}
+	\item \textbf{Scenariusz~1 -- rozkład normalny o~równych macierzach kowariancji:} $X^H \sim \mathcal{N}(\mu_x, \Sigma)$ oraz $X^D \sim \mathcal{N}(\mu_y, \Sigma)$, gdzie $\mu_x = (0, 0, 0, 0)^\top$, $\mu_y = (0{,}5;\, 0{,}8;\, 1{,}0;\, 1{,}5)^\top$, natomiast macierz $\Sigma$ ma jedynki na przekątnej oraz równe kowariancje poza przekątną wynoszące $0{,}5$.
+	\item \textbf{Scenariusz~2 -- rozkład normalny o~nierównych macierzach kowariancji:} wektory średnich $\mu_x$ i~$\mu_y$ pozostały bez zmian, ale klasy różniły się strukturą zależności: $\Sigma_x$ miała jedynki na przekątnej i~$0{,}2$ poza nią, a~$\Sigma_y$ jedynki na przekątnej i~$0{,}8$ poza nią.
+	\item \textbf{Scenariusz~3 -- rozkład logarytmiczno-normalny (silna asymetria):} każdą ze współrzędnych danych wygenerowanych w~Scenariuszu~2 poddano przekształceniu wykładniczemu $X_j = \exp(Z_j)$, uzyskując silnie prawostronnie skośne rozkłady o~zróżnicowanej strukturze kowariancji.
+	\item \textbf{Scenariusz~4 -- rozkład o~ciężkich ogonach:} dane wygenerowano z~wielowymiarowego rozkładu $t$-Studenta o~$3$ stopniach swobody (na bazie rozkładu ze Scenariusza~1, poprzez podzielenie odchyleń od średniej przez losowy czynnik $\sqrt{\chi^2_3 / 3}$), co wprowadza do próby częste obserwacje odstające.
+\end{enumerate}
+
+Wyestymowane w~każdej zbieżnej iteracji wektory wag oceniano na stałej, niezależnej próbie testowej o~liczebności $n_{\text{test}} = 2000$ obserwacji na klasę ($4000$ obserwacji dla każdego scenariusza), wyznaczonej oddzielnie dla każdego rozkładu. Do oceny jakości porównywanych metod przyjęto cztery kryteria zestawione w~tabelach:
+\begin{itemize}
+	\item średnie predykcyjne częściowe pole $\mathrm{pAUC}$ dla $u = 0{,}1$ ($\mathrm{FPR} \in [0;\, 0{,}1]$) wraz z~odchyleniem standardowym ($\mathrm{SD}$) mierzącym zmienność wyników w~kolejnych symulacjach,
+	\item średnie predykcyjne pełne pole $\mathrm{AUC}$ wraz z~jego odchyleniem standardowym,
+	\item odsetek zbieżności (wyrażony w~procentach), określający udział iteracji zakończonych poprawnym wyznaczeniem estymatora,
+	\item średni czas obliczeń pojedynczego dopasowania danej metody (w~milisekundach).
+\end{itemize}
+Uzupełnieniem tabel jest analiza graficzna obejmująca wykresy średnich wartości $\mathrm{AUC}$ i~$\mathrm{pAUC}$ wraz z~$95\%$ przedziałami ufności opartymi na błędzie standardowym Monte Carlo ($\pm 1{,}96 \cdot \mathrm{MCSE}$).
+
+\newpage
+
+\subsection{Zestawienie wyników liczbowych}
+
+Szczegółowe wyniki liczbowe dla poszczególnych scenariuszy przedstawiono w~Tabelach~\ref{tab:exp1_case1}--\ref{tab:exp1_case4}.
+
+\input{../scripts/tables/tab_exp1_case1.tex}
+
+W~scenariuszu, w~którym spełnione są założenia wielowymiarowej normalności oraz równości macierzy kowariancji, najlepiej wypadła regresja logistyczna (\texttt{LOGIT}) wraz z~bezpośrednią maksymalizacją empirycznego AUC (\texttt{AUC\_EMPIRICAL}). Spełnienie założeń modelu logistycznego przekłada się na bardzo wysoką skuteczność zarówno w~zakresie pełnego $\mathrm{AUC}$, jak i~częściowego $\mathrm{pAUC}$. Dla $n = 40$ obie metody osiągnęły identyczną wartość $\mathrm{pAUC}$, a~dla $n = 80$ regresja logistyczna uzyskała najwyższe wyniki w~obu miarach. Jedynie dla najmniejszej próby ($n = 20$) nieznacznie wyższe wartości odnotowała metoda \texttt{AUC\_EMPIRICAL}, jednak różnica była znikoma w porównaniu z pozostałymi metodami. Przewagę \texttt{LOGIT} widać również w~koszcie obliczeniowym -- była to zdecydowanie najszybsza procedura, działająca ponad $110$-krotnie szybciej niż \texttt{pAUC\_ALG1} i~znacznie szybciej niż \texttt{AUC\_EMPIRICAL}, przy zbieżności sięgającej $99{,}3\%$ dla $n = 20$ oraz $100\%$ dla większych prób.
+
+Algorytmy maksymalizacji częściowego pola osiągnęły w~tym scenariuszu niższe średnie wyniki oraz wyraźnie większą zmienność niż metody globalne. Przy najmniejszej próbie ($n = 20$) oba algorytmy cechowały się znacznie wyższym odchyleniem standardowym niż \texttt{LOGIT} i~\texttt{AUC\_EMPIRICAL} -- zarówno dla $\mathrm{pAUC}$, jak i~dla pełnego $\mathrm{AUC}$. Podczas gdy w~przypadku \texttt{pAUC\_ALG2} rozrzut wyników wyraźnie malał wraz ze wzrostem próby, zmienność \texttt{pAUC\_ALG1} pozostała wysoka w~całym analizowanym zakresie -- dla $n = 40$ i~$n = 80$ jego odchylenie standardowe było ponad dwukrotnie wyższe niż dla regresji logistycznej (a~dla pełnego $\mathrm{AUC}$ przy $n = 80$ niemal trzykrotnie). Warto zauważyć, że przy spełnieniu założeń normalności parametryczny \texttt{pAUC\_ALG2} konsekwentnie przewyższał \texttt{pAUC\_ALG1} pod względem dokładności i~stabilności, pozostając przy tym niemal równie szybki jak regresja logistyczna, choć dla $n = 20$ odnotował najniższy odsetek zbieżności ($98{,}4\%$). Wraz ze wzrostem liczebności próby do $n = 80$ wszystkie estymatory poprawiały skuteczność i~stabilność.
+
+\newpage
+
+\input{../scripts/tables/tab_exp1_case2.tex}
+
+W~scenariuszu z~nierównymi macierzami kowariancji sytuacja w~zakresie częściowego pola ulega wyraźnemu odwróceniu na korzyść algorytmów dedykowanych maksymalizacji $\mathrm{pAUC}$. Najlepiej wypadła metoda \texttt{pAUC\_ALG1}, która dla każdej próby osiągnęła najwyższe średnie wartości $\mathrm{pAUC}$ przy jednoczesnym najniższym odchyleniu standardowym tej miary (dla $n = 80$ ponad dwukrotnie mniejszym niż w~metodach globalnych i~trzykrotnie mniejszym niż dla \texttt{pAUC\_ALG2}) oraz stuprocentowej zbieżności. Przykładowo dla $n = 80$ przewaga metody \texttt{pAUC\_ALG1} nad regresją logistyczną wynosi $0{,}0067$ ($0{,}0469$ wobec $0{,}0402$), co przy maksymalnej możliwej wartości $\text{pAUC}_{0,1} = 0{,}10$ odpowiada wzrostowi średniej czułości o $6{,}7$ punktu procentowego (tj. o blisko $17\%$ względnie). Jej głównym kosztem pozostaje jednak czas obliczeń -- była ponad stukrotnie wolniejsza od regresji logistycznej. Drugi z~algorytmów, \texttt{pAUC\_ALG2}, również wyraźnie przewyższał metody globalne pod względem średniego $\mathrm{pAUC}$, a~dla $n = 80$ niemal zrównał się z~\texttt{pAUC\_ALG1}, zachowując czas wykonania zbliżony do \texttt{LOGIT} oraz wysoką zbieżność. Ceną za szybkość była jednak zdecydowanie najwyższa zmienność wyników -- \texttt{pAUC\_ALG2} odnotował największe odchylenie standardowe zarówno dla $\mathrm{pAUC}$, jak i~dla pełnego $\mathrm{AUC}$ (w~tym drugim przypadku wielokrotnie wyższe niż pozostałe metody), uzyskując zarazem najniższe średnie wartości pełnego $\mathrm{AUC}$.
+
+Metody globalne (\texttt{LOGIT} oraz \texttt{AUC\_EMPIRICAL}) zachowały wyraźną przewagę w~zakresie pełnego pola $\mathrm{AUC}$, osiągając najwyższe średnie wyniki i~najmniejszy rozrzut dla wszystkich badanych liczebności prób, przy niemal identycznej skuteczności obu podejść. Przewaga ta nie przekładała się jednak na obszar wysokiej swoistości, gdzie obie procedury wypadły wyraźnie słabiej od algorytmów Yu i~Parka (z~niewielką, stałą przewagą \texttt{AUC\_EMPIRICAL} nad regresją logistyczną). Widać tu wyraźny kompromis między obiema miarami: poprawa $\mathrm{pAUC}$ uzyskana przez metody do tego przeznaczone wiązała się ze spadkiem pełnego $\mathrm{AUC}$ względem podejść globalnych. Regresja logistyczna pozostała przy tym najszybszą z~porównywanych metod. Wraz ze wzrostem liczebności próby do $n = 80$ wszystkie metody uzyskiwały coraz lepsze i~bardziej stabilne wyniki. Mimo tej poprawy przewaga algorytmów maksymalizujących $\mathrm{pAUC}$ w~obszarze wysokiej swoistości nadal się utrzymywała.
+
+\newpage
+
+\input{../scripts/tables/tab_exp1_case3.tex}
+
+W~scenariuszu z~silnie skośnym rozkładem logarytmiczno-normalnym uwidacznia się wyraźna różnica między algorytmami maksymalizującymi częściowe pole. Najwyższe średnie wartości $\mathrm{pAUC}$ dla każdej liczebności próby uzyskała metoda \texttt{pAUC\_ALG1}, przy czym jej przewaga nad pozostałymi podejściami rosła wraz ze wzrostem $n$. Procedura ta zachowała stuprocentową zbieżność, jednak ponownie odbyło się to kosztem najdłuższego czasu obliczeń oraz najniższych wyników w~zakresie pełnego $\mathrm{AUC}$. Zupełnie inaczej zachował się parametryczny \texttt{pAUC\_ALG2} -- mimo bardzo wysokiej zbieżności i~krótkiego czasu wykonania, w~warunkach silnej asymetrii osiągnął najsłabsze średnie wartości $\mathrm{pAUC}$ spośród wszystkich porównywanych metod.
+
+W~zakresie pełnego pola $\mathrm{AUC}$ wyraźną przewagę uzyskała metoda \texttt{AUC\_EMPIRICAL}, która wszędzie osiągnęła najwyższe średnie wartości tej miary oraz najniższe odchylenie standardowe. W~odróżnieniu od scenariuszy normalnych widoczna była jej wyraźna przewaga nad regresją logistyczną w~pełnym $\mathrm{AUC}$, natomiast w~obszarze wysokiej swoistości obie metody globalne osiągnęły bardzo zbliżone wyniki (przy $n = 80$ \texttt{LOGIT} uzyskał nawet nieznacznie wyższe średnie $\mathrm{pAUC}$, kosztem większego odchylenia standardowego). Regresja logistyczna pozostała najszybszą z~badanych procedur, podczas gdy czas działania \texttt{AUC\_EMPIRICAL} wyraźnie rósł wraz z~rozmiarem próby. Zwiększenie próby poprawiało dokładność i~zmniejszało zmienność wszystkich metod, nie zmieniając jednak ich kolejności -- dla $\mathrm{pAUC}$ najlepsze wyniki utrzymywał \texttt{pAUC\_ALG1}, a~dla pełnego $\mathrm{AUC}$ metoda \texttt{AUC\_EMPIRICAL}.
+
+\newpage 
+
+
+\input{../scripts/tables/tab_exp1_case4.tex}
+
+W~scenariuszu z~rozkładem o~ciężkich ogonach wszystkie metody uzyskały wyraźnie niższe wartości obu miar niż w~poprzednich wariantach, co najbardziej widać w~przypadku częściowego pola $\mathrm{pAUC}$. Najlepiej poradziły sobie metoda maksymalizująca empiryczne AUC oraz regresja logistyczna, które dla każdej liczebności próby osiągały najwyższe, bardzo zbliżone wyniki oraz najmniejsze odchylenie standardowe. Choć \texttt{AUC\_EMPIRICAL} notowała minimalnie wyższe średnie i~nieco mniejszy rozrzut, różnice między nimi były bardzo małe. Główna przewaga regresji logistycznej dotyczyła kosztu obliczeniowego i~zbieżności.
+
+Oba algorytmy dedykowane maksymalizacji częściowego pola wypadły w~tym scenariuszu wyraźnie słabiej od metod globalnych -- zarówno pod względem średnich wyników, jak i~stabilności. Ich odchylenie standardowe było wyraźnie wyższe niż dla regresji logistycznej oraz empirycznego AUC w~całym badanym zakresie, przy czym największą zmiennością cechował się \texttt{pAUC\_ALG2}. Mimo że \texttt{pAUC\_ALG2} uzyskał nieco wyższe średnie wyniki od \texttt{pAUC\_ALG1} i~działał od niego wielokrotnie szybciej, to jego zbieżność wyraźnie spadła -- jako jedyna metoda nie przekroczył $99\%$ nawet dla największej próby. Dla kontrastu \texttt{pAUC\_ALG1} zachował stuprocentową zbieżność, jednak ponownie wymagał najdłuższego czasu obliczeń i~osiągnął najniższe średnie wartości obu miar. Wraz ze wzrostem liczebności próby do $n = 80$ wszystkie estymatory poprawiały dokładność i~stabilność, ale przewaga metod \texttt{AUC\_EMPIRICAL} oraz \texttt{LOGIT} utrzymywała się dla każdego badanego $n$.
+
+
+\subsection{Graficzna prezentacja wyników}
+
+W~celu wizualizacji uzyskanych wyników sporządzono wykresy przedstawiające zależność średniego predykcyjnego $\mathrm{AUC}$ oraz $\mathrm{pAUC}$ od wielkości próby i~rozważanego scenariusza (Rys.~\ref{fig:exp1_auc} oraz~\ref{fig:exp1_pauc}). 
+
+Na obu wykresach wyniki podzielono na cztery panele odpowiadające poszczególnym scenariuszom generowania danych. Oś pozioma przedstawia liczebność próby uczącej na klasę ($n$), natomiast oś pionowa -- średnią wartość analizowanej miary. Ze względu na różnice w~zakresie uzyskiwanych wyników każdy panel ma niezależnie dobraną skalę osi pionowej, co ułatwia porównanie metod w~ramach danego scenariusza, ale wymaga zwrócenia uwagi na wartości osi przy zestawianiu paneli między sobą. Pionowe odcinki przy punktach to słupki błędów wyznaczające przedziały ufności na poziomie $95\%$ dla średniej ($\pm 1{,}96 \cdot \mathrm{MCSE}$, gdzie $\mathrm{MCSE} = \mathrm{SD}/\sqrt{M_{\text{zbieżne}}}$). W~przeciwieństwie do odchylenia standardowego z~tabel nie pokazują one rozrzutu wyników w~pojedynczych losowaniach, lecz dokładność oszacowania samej średniej. Jeśli słupki błędów dwóch metod nachodzą na siebie, różnica między nimi może wynikać z~przypadkowości losowania. Dzięki dużej liczbie symulacji ($M = 10\,000$) przedziały te są jednak bardzo wąskie -- ogranicza to wpływ błędu losowego i~oznacza, że widoczne odstępy między krzywymi odzwierciedlają rzeczywiste różnice między metodami.
+
+\begin{figure}[htbp]
+	\centering
+	\includegraphics[width=0.95\textwidth]{../scripts/figures/fig_exp1_auc.pdf}
+	\caption{Średnie predykcyjne pełne pole $\mathrm{AUC}$.}
+	\label{fig:exp1_auc}
+\end{figure}
+
+Rysunek~\ref{fig:exp1_auc} potwierdza obserwacje z~Tabel~\ref{tab:exp1_case1}--\ref{tab:exp1_case4}: pod względem pełnego pola $\mathrm{AUC}$ metody globalne (\texttt{LOGIT} oraz \texttt{AUC\_EMPIRICAL}) przewyższają oba algorytmy dedykowane częściowemu polu w~każdym scenariuszu i~dla każdej liczebności próby. Wraz ze wzrostem~$n$ wszystkie krzywe monotonicznie rosną, przy czym najsilniejsza poprawa następuje zazwyczaj między $n = 20$ a~$n = 40$. W~obu scenariuszach normalnych (1~oraz~2) przebiegi dla \texttt{LOGIT} i~\texttt{AUC\_EMPIRICAL} niemal się pokrywają, natomiast w~Scenariuszu~3 metoda \texttt{AUC\_EMPIRICAL} wyraźnie odskakuje od regresji logistycznej, co dobrze ilustruje jej wyższą odporność na silną asymetrię danych. W~Scenariuszu~4 układ krzywych pozostaje podobny, ale cały wykres przesuwa się na wyraźnie niższy zakres wartości $\mathrm{AUC}$ ze względu na występowanie obserwacji odstających.
+
+Ponieważ celem algorytmów 1 oraz 2 jest maksymalizacja jedynie częściowego pola pod krzywą ROC, przy ocenie za pomocą pełnego $\mathrm{AUC}$ wypadły one słabiej, co jest zgodne z oczekiwaniami. W~bezpośrednim porównaniu obu algorytmów wyższe wartości uzyskiwał zazwyczaj \texttt{pAUC\_ALG2}, który w~Scenariuszu~1 przy $n = 80$ wyraźnie zbliżył się do metod globalnych. Wyjątkiem jest Scenariusz~2 -- tam dla mniejszych prób \texttt{pAUC\_ALG2} wypada znacznie gorzej od \texttt{pAUC\_ALG1} i~niemal zrównuje się z~nim dopiero przy $n = 80$. Właśnie dla tej metody przy $n = 20$ i~$n = 40$ w~Scenariuszu~2 słupki błędów są też najbardziej widoczne, co bezpośrednio odpowiada wysokiemu odchyleniu standardowemu z~Tabeli~\ref{tab:exp1_case2}.
+
+\newpage 
+
+\begin{figure}[htbp]
+	\centering
+	\includegraphics[width=0.95\textwidth]{../scripts/figures/fig_exp1_pauc.pdf}
+	\caption{Średnie predykcyjne częściowe pole $\mathrm{pAUC}$ ($\mathrm{FPR} \in [0;\, 0{,}1]$).}
+	\label{fig:exp1_pauc}
+\end{figure}
+
+W~przeciwieństwie do pełnego $\mathrm{AUC}$ (Rysunek~\ref{fig:exp1_auc}), na wykresie dla częściowego pola $\mathrm{pAUC}$ (Rysunek~\ref{fig:exp1_pauc}) nie ma jednej metody dominującej we wszystkich wariantach. Podobnie jak wcześniej, wraz ze wzrostem liczebności próby~$n$ średnie predykcyjne $\mathrm{pAUC}$ rośnie dla każdego estymatora. Widać wyraźne podobieństwo w~układzie krzywych między Scenariuszami~1 i~4, jednak poziom osiąganych wyników jest zupełnie inny -- nawet najlepsza metoda w~Scenariuszu~4 uzyskuje niższe wartości niż najsłabsza w~Scenariuszu~1. Cały układ jest przesunięty znacznie niżej na osi pionowej, co potwierdza spadek jakości klasyfikacji widoczny wcześniej w~Tabeli~\ref{tab:exp1_case4}.
+
+Porównując oba scenariusze z~rozkładu normalnego, widać, że wprowadzenie nierównych macierzy kowariancji (co częściej występuje w~danych rzeczywistych) całkowicie odwraca kolejność metod na korzyść algorytmu pierwszego i drugiego. Co więcej, w~Scenariuszu~2 oba te algorytmy osiągają najwyższe wartości $\mathrm{pAUC}$ spośród wszystkich badanych wariantów. Ciekawą sytuację można zaobserwować w~scenariuszu logarytmiczno-normalnym, gdzie różnica między dwiema metodami przeznaczonymi do maksymalizacji $\mathrm{pAUC}$ jest wyjątkowo wyraźna. Algorytm \texttt{pAUC\_ALG1} radzi sobie tam zdecydowanie najlepiej, podczas gdy \texttt{pAUC\_ALG2} wypada gorzej nawet od regresji logistycznej i~metody \texttt{AUC\_EMPIRICAL}, których krzywe przecinają się w~okolicach $n = 40$. Wynika to z~konstrukcji obu metod -- \texttt{pAUC\_ALG2} opiera się bezpośrednio na warunku koniecznym wyprowadzonym przy założeniu wielowymiarowej normalności i~jest wrażliwy na jego naruszenie, podczas gdy \texttt{pAUC\_ALG1} wybiera ostateczny wektor wag na podstawie empirycznego $\widehat{\mathrm{pAUC}}_u$, co zapewnia mu znacznie wyższą odporność na silną asymetrię danych.
+
+
+\newpage
+
+\subsection{Podsumowanie eksperymentów symulacyjnych}
+
+Przeprowadzone eksperymenty pokazują, że wybór najlepszego estymatora zależy przede wszystkim od celu klasyfikacji oraz rozkładu danych. Regresja logistyczna (\texttt{LOGIT}) pozostaje bardzo dobrym rozwiązaniem bazowym. Jest prosta w~zastosowaniu, zdecydowanie najszybsza i~zapewnia wysoką skuteczność -- szczególnie dla pełnego pola $\mathrm{AUC}$ oraz w~sytuacji, gdy klasy mają zbliżoną strukturę kowariancji. W~ocenie pełnego $\mathrm{AUC}$ równie dobrze radzi sobie metoda \texttt{AUC\_EMPIRICAL}. Przy silnej asymetrii i~ciężkich ogonach uzyskuje ona nawet wyższe wyniki niż regresja logistyczna, choć wymaga dłuższego czasu obliczeń.
+
+Jeśli jednak celem jest maksymalizacja częściowego pola $\mathrm{pAUC}$ w~obszarze wysokiej swoistości, warto rozważyć dedykowane algorytmy. Dotyczy to zwłaszcza przypadków, w~których klasy różnią się macierzami kowariancji. Najlepiej sprawdza się wówczas algorytm pierwszy zaproponowany przez Yu i Parka. Choć działa on znacznie wolniej od pozostałych metod, rekompensuje to stuprocentową zbieżnością oraz dobrą odpornością na silną skośność danych. Z~kolei drugi algorytm jest wyraźnie szybszy i~w~warunkach normalności osiąga zbliżone (a~przy równych kowariancjach nawet wyższe) wartości niż algorytm pierwszy. Jest jednak bardziej wrażliwy na odstępstwa od rozkładu normalnego i~w~większości wariantów cechuje się większą zmiennością wyników. Podczas pracy z~danymi rzeczywistymi dokładny rozkład cech jest zazwyczaj nieznany, a~struktury kowariancji w~klasach często się różnią. Z~tego względu \texttt{pAUC\_ALG1} stanowi bezpieczniejszy wybór wszędzie tam, gdzie czas obliczeń nie jest głównym ograniczeniem.
+
+
+
+\newpage 
+
+\section{Analiza rzeczywistych zbiorów danych}
+\label{sec:dane_rzeczywiste}
+
+W~celu sprawdzenia, jak wnioski z~eksperymentów symulacyjnych przekładają się na praktykę, przeprowadzono analizę trzech rzeczywistych zbiorów danych z~obszaru medycyny i~finansów: \textit{Breast Tissue}, \textit{Parkinson's Disease} oraz \textit{Polish Companies Bankruptcy}. Wszystkie cztery metody (\texttt{LOGIT}, \texttt{AUC\_EMPIRICAL}, \texttt{pAUC\_ALG1} oraz \texttt{pAUC\_ALG2}) uogólniono na dowolną liczbę predyktorów~$d$.
+
+Do oceny jakości predykcyjnej wykorzystano $k$-krotną stratyfikowaną walidację krzyżową, która zapewnia zachowanie proporcji klas w~każdym podziale. W~zbiorach \textit{Breast Tissue} oraz \textit{Polish Companies Bankruptcy} zastosowano jej wariant $5$-krotny ze względu na niezależność obserwacji. Natomiast w~zbiorze \textit{Parkinson's Disease} wykorzystano $4$-krotną walidację grupową, ponieważ zawiera on wielokrotne pomiary dla tych samych pacjentów. W~ramach wstępnego przetwarzania danych stosowano standaryzację cech (przekształcenie \textit{Z-score}) oraz -- tam, gdzie było to potrzebne -- ograniczanie wartości skrajnych do progów kwantylowych (tzw.~winsoryzację). Aby uniknąć wycieku informacji, parametry tych przekształceń wyznaczano w~każdym podziale wyłącznie na części uczącej, a~następnie wykorzystywano je do przekształcenia części testowej. Jakość metod podsumowano w~tabelach analogicznych jak w~\hyperref[sec:symulacje]{Rozdziale~\ref*{sec:symulacje}}.
+
+Uzupełnieniem tabel są wykresy pełnych krzywych ROC oraz ich zbliżenia na obszar wysokiej swoistości ($\mathrm{FPR} \in [0;\, 0{,}15]$). Zamiast rysować osobną krzywą dla każdego podziału walidacji krzyżowej, dla każdej metody połączono predykcje ze wszystkich części testowych i~na ich podstawie wyznaczono jedną wspólną krzywą ROC. Szare zacieniowanie wyznacza analizowany przedział $\mathrm{FPR} \in [0;\, 0{,}1]$, dla którego liczone jest $\mathrm{pAUC}$, natomiast kropkowana przekątna odpowiada klasyfikatorowi losowemu.
+
+\subsection{Zbiór danych \textit{Breast Tissue}}
+\label{subsec:breast_tissue}
+
+Pierwszy analizowany zbiór pochodzi z~repozytorium UCI Machine Learning i~zawiera $106$ pomiarów uzyskanych metodą spektroskopii impedancji elektrycznej dla próbek świeżo pobranej tkanki piersi (bez braków danych). Oryginalnie próbki przypisano do sześciu klas: tkanki nowotworowej (\texttt{car}, $21$ obserwacji) oraz pięciu typów tkanek łagodnych i~zdrowych (\texttt{adi} -- $22$, \texttt{mas} -- $18$, \texttt{gla} -- $16$, \texttt{fad} -- $15$ oraz \texttt{con} -- $14$ obserwacji). Zgodnie z~celem diagnostycznym problem sformułowano jako klasyfikację binarną, w~której klasę pozytywną stanowią zmiany złośliwe (\texttt{car}, $n_1 = 21$, ok.~$19{,}8\%$ próby), a~klasę kontrolną pozostałe tkanki łącznie ($n_0 = 85$, ok.~$80{,}2\%$).
+
+Wyjściowy zbiór danych zawiera dziewięć ciągłych zmiennych opisujących widmo impedancji elektrycznej. Przed modelowaniem sprawdzono je pod kątem współliniowości i~usunięto dwie silnie skorelowane cechy: \texttt{P} (długość krzywej widmowej) oraz \texttt{DR} (odległość między impedancją przy zerowej częstotliwości a~częścią rzeczywistą punktu o~maksymalnej częstotliwości). Pierwsza z~nich była niemal liniowo zależna od zmiennej \texttt{I0}, a~druga od \texttt{DA}. Ich wykluczenie zapobiega problemom numerycznym przy odwracaniu macierzy kowariancji.
+
+\bigskip
+
+Ostatecznie w~modelowaniu wykorzystano $d = 7$ predyktorów:
+\begin{itemize}
+	\item \texttt{I0} -- impedancja przy zerowej częstotliwości,
+	\item \texttt{PA500} -- kąt fazowy przy częstotliwości $500$~kHz,
+	\item \texttt{HFS} -- nachylenie charakterystyki w~zakresie wysokich częstotliwości,
+	\item \texttt{DA} -- odległość impedancji między końcami spektrum,
+	\item \texttt{Area} -- pole pod spektrum impedancji,
+	\item \texttt{A.DA} -- pole unormowane względem odległości \texttt{DA},
+	\item \texttt{Max.IP} -- maksymalna wartość części urojonej impedancji.
+\end{itemize}
+Istotną cechą tego zbioru jest wyraźna asymetria prawostronna części zmiennych (szczególnie \texttt{Area}, \texttt{A.DA} i~\texttt{Max.IP}) oraz silnie zróżnicowana struktura kowariancji między klasami. Ponieważ klasa kontrolna łączy pięć odmiennych typów tkanek, dla większości zmiennych jej zmienność jest kilkukrotnie większa niż w~klasie \texttt{car}.
+
+\input{../scripts/tables/tab_real_breast_tissue.tex}
+
+Wyniki zestawione w~Tabeli~\ref{tab:real_breast_tissue} wskazują na wyraźną przewagę algorytmu \texttt{pAUC\_ALG1} nad pozostałymi metodami. Uzyskał on najwyższe średnie wartości zarówno częściowego pola, jak i~pełnego $\mathrm{AUC}$, zachowując przy tym niską zmienność wyników oraz stuprocentową zbieżność. Podobnie jak w~badaniu symulacyjnym, odbyło się to jednak kosztem najdłuższego czasu obliczeń. Metody globalne osiągnęły identyczne, wyraźnie niższe średnie obu miar -- regresja logistyczna była najszybsza, ale odnotowała spadek zbieżności do~$60\%$. Zdecydowanie najsłabiej wypadł parametryczny \texttt{pAUC\_ALG2}, którego średnie $\mathrm{AUC}$ zbliżyło się do poziomu losowego, a~wartość $\mathrm{pAUC}$ była bliska zeru.
+
+\bigskip 
+
+\begin{figure}[htbp]
+	\centering
+	\makebox[\textwidth][l]{\hspace*{-2.5cm}%
+		\begin{subfigure}[b]{0.6\textwidth}
+			\centering
+			\includegraphics[width=\textwidth]{../scripts/figures/fig_real_breast_tissue_roc.pdf}
+			\caption{Pełne krzywe ROC.}
+			\label{fig:real_bt_roc}
+		\end{subfigure}%
+		\hspace{0.01\textwidth}%
+		\begin{subfigure}[b]{0.6\textwidth}
+			\centering
+			\includegraphics[width=\textwidth]{../scripts/figures/fig_real_breast_tissue_pauc.pdf}
+			\caption{Zbliżenie na obszar wysokiej swoistości.}
+			\label{fig:real_bt_pauc}
+		\end{subfigure}%
+	}
+	\caption{Porównanie krzywych ROC dla zbioru \textit{Breast Tissue}.}
+	\label{fig:real_bt}
+\end{figure}
+
+\newpage
+
+Krzywe ROC przedstawione na Rysunku~\ref{fig:real_bt} wyraźnie potwierdzają przewagę algorytmu \texttt{pAUC\_ALG1}. Na wykresie pełnym (Rysunek~\ref{fig:real_bt_roc}) jego krzywa przebiega ponad pozostałymi metodami w~całym zakresie i~osiąga $100\%$ czułości już przy $\mathrm{FPR}$ poniżej $0{,}20$. Krzywe dla \texttt{LOGIT} oraz \texttt{AUC\_EMPIRICAL} niemal całkowicie się pokrywają i~osiągają pełną czułość dopiero powyżej $\mathrm{FPR} = 0{,}70$, natomiast \texttt{pAUC\_ALG2} przebiega w~pobliżu przekątnej odpowiadającej klasyfikatorowi losowemu. Z~praktycznego punktu widzenia szczególnie ważna jest różnica w~obszarze wysokiej swoistości (Rysunek~\ref{fig:real_bt_pauc}): przy odsetku fałszywych alarmów na poziomie $2{,}5\%$ ($\mathrm{FPR} = 0{,}025$) algorytm \texttt{pAUC\_ALG1} wykrywa już ponad połowę przypadków nowotworu, podczas gdy metody globalne osiągają w~tym progu czułość poniżej~$5\%$.
+
+Zaobserwowane zachowanie estymatorów dobrze pokrywa się z~wynikami eksperymentów symulacyjnych (zwłaszcza ze Scenariuszami~2 i~3). Jednoczesne występowanie silnej asymetrii zmiennych oraz nierównych macierzy kowariancji przy niewielkiej liczebności próby sprawiło, że parametryczny \texttt{pAUC\_ALG2} okazał się niestabilny, natomiast bardziej odporny \texttt{pAUC\_ALG1} skutecznie wykorzystał różnice w~strukturze kowariancji między klasami.
+
+\subsection{Zbiór danych \textit{Parkinson's Disease}}
+\label{subsec:parkinsons}
+
+Drugi analizowany zbiór pochodzi z~repozytorium UCI Machine Learning i~zawiera $195$ nagrań akustycznych głosu pobranych od $32$ osób -- $24$ pacjentów ze zdiagnozowaną chorobą Parkinsona ($147$ nagrań, ok.~$75{,}4\%$ zbioru) oraz $8$ osób zdrowych stanowiących grupę kontrolną ($48$ nagrań, ok.~$24{,}6\%$ zbioru), bez braków danych. Dla każdego uczestnika wykonano po $6$ lub~$7$ powtarzanych nagrań, co sprawia, że obserwacje nie są w~pełni niezależne. Z~tego powodu z~kolumny \texttt{name} wyodrębniono identyfikator pacjenta, a~do oceny metod zastosowano stratyfikowaną grupową $4$-krotną walidację krzyżową. Podział grupowy gwarantuje, że wszystkie nagrania danej osoby trafiają wyłącznie do części uczącej albo wyłącznie do testowej. Liczbę podziałów ustalono przy tym na $k = 4$, ponieważ przy ośmiu osobach zdrowych pozwala to umieścić w~każdym zbiorze testowym dokładnie po dwie osoby z~grupy kontrolnej oraz po sześciu chorych.
+
+Oryginalny zbiór obejmuje $22$ ciągłe parametry akustyczne opisujące m.in.~wahania częstotliwości, amplitudy oraz zaburzenia fonacji. Wiele z~nich stanowi różne warianty tych samych wielkości (np.~kilka miar typu \textit{jitter} i~\textit{shimmer}), przez co w~zbiorze występuje bardzo silna współliniowość. Aby uniknąć nadmiarowości i~problemów numerycznych przy estymacji macierzy kowariancji, z~każdej głównej grupy miar wybrano po jednym reprezentatywnym predyktorze. Ostatecznie w~modelowaniu wykorzystano $d = 6$ zmiennych (którym nadano skrócone nazwy robocze):
+\begin{itemize}
+	\item \texttt{Fo} (\texttt{MDVP:Fo(Hz)}) -- średnia częstotliwość podstawowa głosu,
+	\item \texttt{Jitter} (\texttt{MDVP:Jitter(\%)}) -- względna zmienność częstotliwości podstawowej,
+	\item \texttt{Shimmer} (\texttt{MDVP:Shimmer}) -- zmienność amplitudy sygnału głosowego,
+	\item \texttt{HNR} -- stosunek sygnału harmonicznego do szumu,
+	\item \texttt{RPDE} -- nieliniowa miara złożoności dynamicznej sygnału,
+	\item \texttt{PPE} -- nieliniowa miara zmienności częstotliwości podstawowej (entropia okresu).
+\end{itemize}
+
+Podobnie jak w~zbiorze \textit{Breast Tissue}, dane odbiegają od założeń modelu binormalnego o~równych macierzach kowariancji. Rozkłady części cech wykazują wyraźną asymetrię prawostronną -- szczególnie dla zmiennych \texttt{Jitter} oraz \texttt{Shimmer}. Wyraźnie różni się również zmienność w~obu klasach: dla parametrów zaburzeń głosu (\texttt{Shimmer}, \texttt{Jitter} i~\texttt{PPE}) odchylenie standardowe w~grupie osób chorych jest znacznie większe niż u~osób zdrowych, natomiast dla częstotliwości podstawowej (\texttt{Fo}) większy rozrzut występuje w~grupie kontrolnej.
+
+\newpage
+
+\input{../scripts/tables/tab_real_parkinsons.tex}
+
+Wyniki przedstawione w~Tabeli~\ref{tab:real_parkinsons} pokazują, że dla zbioru \textit{Parkinson's Disease} wszystkie cztery metody osiągnęły pełną zbieżność oraz bardzo zbliżone średnie wartości obu miar, przy czym różnice między nimi mieszczą się w~granicach odchylenia standardowego. Regresja logistyczna uzyskała najwyższe średnie $\mathrm{pAUC}$ i~$\mathrm{AUC}$, nieznacznie wyprzedzając \texttt{AUC\_EMPIRICAL}. Estymatory dedykowane osiągnęły wprawdzie minimalnie niższe średnie zarówno dla $\mathrm{pAUC}$, jak i~$\mathrm{AUC}$, ale charakteryzowały się wyraźnie mniejszym odchyleniem standardowym pełnego $\mathrm{AUC}$. Wskazuje to na bardziej wyrównaną jakość klasyfikacji pomiędzy podziałami. W~przeciwieństwie do zbioru \textit{Breast Tissue}, parametryczny algorytm drugi zachował tu pełną stabilność i~okazał się wielokrotnie szybszy od algorytmu pierwszego.
+
+
+\bigskip 
+
+\begin{figure}[htbp]
+	\centering
+	\makebox[\textwidth][l]{\hspace*{-2.5cm}%
+		\begin{subfigure}[b]{0.6\textwidth}
+			\centering
+			\includegraphics[width=\textwidth]{../scripts/figures/fig_real_parkinsons_roc.pdf}
+			\caption{Pełne krzywe ROC.}
+			\label{fig:real_pd_roc}
+		\end{subfigure}%
+		\hspace{0.01\textwidth}%
+		\begin{subfigure}[b]{0.6\textwidth}
+			\centering
+			\includegraphics[width=\textwidth]{../scripts/figures/fig_real_parkinsons_pauc.pdf}
+			\caption{Zbliżenie na obszar wysokiej swoistości.}
+			\label{fig:real_pd_pauc}
+		\end{subfigure}%
+	}
+	\caption{Porównanie krzywych ROC dla zbioru \textit{Parkinson's Disease}.}
+	\label{fig:real_pd}
+\end{figure}
+
+
+Przebieg krzywych ROC przedstawionych na Rysunku~\ref{fig:real_pd} stanowi ważne uzupełnienie wyników z~Tabeli~\ref{tab:real_parkinsons}. W~obszarze wysokiej swoistości (Rysunek~\ref{fig:real_pd_pauc}), powyżej $\mathrm{FPR} = 0{,}06$, krzywe dla \texttt{pAUC\_ALG2} oraz \texttt{pAUC\_ALG1} przebiegają wyraźnie wyżej niż pozostałe. Oba estymatory dedykowane przekraczają $50\%$ czułości jeszcze przed granicą $\mathrm{FPR} = 0{,}10$, podczas gdy regresja logistyczna i~metoda maksymalizująca empiryczne AUC utrzymują się w~tym zakresie na niemal stałym, niższym poziomie. Na wykresie pełnym (Rysunek~\ref{fig:real_pd_roc}) przebieg wszystkich czterech krzywych jest zbliżony, a~metody globalne zyskują niewielką przewagę dopiero przy niskiej swoistości ($\mathrm{FPR} > 0{,}50$), gdzie szybciej osiągają stuprocentową czułość.
+
+Rozbieżność między wykresem częściowych krzywych ROC (na którym najlepiej wypada algorytm drugi) a~Tabelą~\ref{tab:real_parkinsons} (w~której nieznacznie wyższe średnie $\mathrm{pAUC}$ uzyskała regresja logistyczna) wynika ze sposobu agregacji wyników w~walidacji grupowej. W~tabeli każdą z~czterech części testowych -- obejmującą po dwie osoby zdrowe -- oceniano przy niezależnym progu decyzyjnym, natomiast na wykresie wszystkie predykcje testowe połączono i~oceniono wspólnym progiem. Ponieważ estymatory dedykowane dawały bardziej spójne wyniki pomiędzy kolejnymi podziałami, przy takim ujęciu utrzymały wyższą czułość w~analizowanym przedziale $\mathrm{FPR}$.
+
+Nieznacznie słabszy średni wynik algorytmu pierwszego wynika ze specyfiki samych danych. Obecność w~każdej próbie uczącej zaledwie sześciu zdrowych pacjentów (z~powtarzanymi nagraniami) sprzyja nadmiernemu dopasowaniu do pojedynczych skrajnych obserwacji, co obniża skuteczność przy testowaniu na nowych osobach. Całościowo wyniki dla zbioru \textit{Parkinson's Disease} pokazują, że przy niewielkiej liczbie niezależnych pacjentów w~grupie kontrolnej żadna z~metod nie dominuje jednoznacznie. Na uwagę zasługuje jednak \texttt{pAUC\_ALG2}, który łączy najwyższą czułość w~obszarze wysokiej swoistości na wspólnej krzywej ROC, niższą zmienność wyników między podziałami oraz krótki czas obliczeń.
+
+
+\subsection{Zbiór danych \textit{Polish Companies Bankruptcy}}
+\label{subsec:bankruptcy}
+
+W~celu sprawdzenia metod maksymalizacji $\mathrm{pAUC}$ poza diagnostyką medyczną jako trzeci zbiór wybrano dane finansowe, pochodzące również z~repozytorium UCI Machine Learning. Dotyczą one prognozowania upadłości polskich przedsiębiorstw na podstawie wskaźników ze sprawozdań finansowych (firmy bankrutujące analizowano w~latach $2000$--$2012$, a przedsiębiorstwa nadal działające w~latach $2007$--$2013$). W~ocenie ryzyka kredytowego i~prognozowaniu bankructw ograniczenie odsetka fałszywych alarmów ma równie istotne znaczenie praktyczne jak w~medycynie: niesłuszne zaklasyfikowanie wypłacalnego przedsiębiorstwa jako zagrożonego upadłością prowadzi do odrzucenia wiarygodnego klienta, ograniczenia finansowania lub utraty relacji biznesowych. Z~tego względu zależy nam na jak najwyższej wykrywalności bankrutów przy zachowaniu wysokiej swoistości modelu.
+
+Zbiór w~repozytorium UCI jest podzielony na pięć osobnych plików odpowiadających różnym horyzontom prognozy -- od pięciu lat naprzód (pierwszy rok obserwacji) do jednego roku naprzód (piąty rok obserwacji). W~niniejszej pracy zdecydowano się na analizę piątego roku, ponieważ wskaźniki finansowe na rok przed upadłością najsilniej odzwierciedlają pogarszającą się kondycję przedsiębiorstwa, dzięki czemu sygnał prognostyczny jest najbardziej wyraźny. Ponadto spośród wszystkich pięciu podzbiorów piąty rok charakteryzuje się najwyższym udziałem przedsiębiorstw bankrutujących (blisko $7\%$, wobec $3{,}9$--$5{,}3\%$ w~latach wcześniejszych), co przy zachowaniu wyraźnego niezbalansowania zapewnia wystarczającą liczbę przypadków klasy pozytywnej w~każdym podziale walidacji.
+
+Źródłowe pliki na platformie UCI udostępniane są w~rzadziej spotykanym formacie tekstowym ARFF (\textit{Attribute-Relation File Format}), pochodzącym ze środowiska Weka. Format ten składa się z~sekcji nagłówkowej opisującej nazwy i~typy atrybutów (w~tym przypadku $69$ pierwszych wierszy zakończonych znacznikiem \texttt{@data}), po której następują właściwe obserwacje rozdzielone przecinkami. Przy wczytywaniu pliku w~środowisku R pominięto więc $69$ linii nagłówka, zamieniono symbole \texttt{?} na wartości brakujące \texttt{NA} oraz nadano kolumnom nazwy \texttt{Attr1}--\texttt{Attr64} wraz ze zmienną celu \texttt{status} ($1$ -- bankructwo w~kolejnym roku, $0$ -- brak bankructwa).
+
+Pełny zbiór $64$ wskaźników zawiera łącznie ponad cztery i~pół tysiąca brakujących wartości występujących w~blisko połowie wierszy oraz wiele miar silnie powiązanych definicyjnie. Do modelowania wybrano zatem $d = 6$ klasycznych, dobrze interpretowalnych wskaźników finansowych opisujących rentowność, zadłużenie i~płynność przedsiębiorstwa:
+
+\begin{itemize}
+	\item \texttt{Attr1} -- zysk netto / aktywa ogółem (rentowność aktywów),
+	\item \texttt{Attr2} -- zobowiązania ogółem / aktywa ogółem (wskaźnik ogólnego zadłużenia),
+	\item \texttt{Attr3} -- kapitał obrotowy / aktywa ogółem,
+	\item \texttt{Attr4} -- aktywa obrotowe / zobowiązania krótkoterminowe (wskaźnik płynności bieżącej),
+	\item \texttt{Attr6} -- zyski zatrzymane / aktywa ogółem,
+	\item \texttt{Attr7} -- zysk przed odsetkami i~opodatkowaniem (EBIT) / aktywa ogółem.
+\end{itemize}
+
+Po zawężeniu zbioru do sześciu wybranych predyktorów braki danych występowały już tylko w~$22$ wierszach ($36$ brakujących komórek), które usunięto. Ostatecznie w~analizie wykorzystano $n = 5888$ obserwacji: $n_0 = 5482$ firm wypłacalnych (ok.~$93{,}1\%$ próby) oraz $n_1 = 406$ przedsiębiorstw bankrutujących (ok.~$6{,}9\%$ próby). Jest to więc zbiór wyraźnie większy od dwóch poprzednich, ale zarazem najsilniej niezbalansowany.
+
+Charakterystyczną cechą wskaźników finansowych są bardzo silne wartości odstające (pojawiające się m.in.~gdy mianownik wskaźnika, taki jak aktywa lub zobowiązania krótkoterminowe, jest bliski zeru). Powoduje to skrajną asymetrię rozkładów -- wartości bezwzględne współczynnika skośności dla wszystkich sześciu zmiennych przekraczają~$50$.  Bez ograniczenia obserwacji skrajnych pojedyncze przedsiębiorstwa całkowicie zaburzałyby estymację wektorów średnich oraz macierzy kowariancji. Dlatego -- jako jedyny z~trzech analizowanych zbiorów -- dane finansowe poddano dwustopniowemu przetwarzaniu wewnątrz stratyfikowanej $5$-krotnej walidacji krzyżowej: w~pierwszym kroku zastosowano winsoryzację na poziomach kwantyli $1\%$ i~$99\%$, a~w~drugim standaryzację \textit{Z-score}. Aby zapobiec wyciekowi informacji ze zbioru testowego, zarówno progi winsoryzacji, jak i~średnie oraz odchylenia standardowe wyznaczano wyłącznie na części uczącej, a~następnie stosowano do zbioru testowego. Również po ograniczeniu wartości odstających rozkłady w~obu klasach zachowują wyraźną asymetrię (szczególnie dla \texttt{Attr4} i~\texttt{Attr6}) oraz zróżnicowaną strukturę kowariancji -- zmienność wszystkich sześciu wskaźników jest większa w~grupie przedsiębiorstw bankrutujących niż w~grupie firm wypłacalnych.
+
+\input{../scripts/tables/tab_real_bankruptcy.tex}
+
+Wyniki zestawione w~Tabeli~\ref{tab:real_bankruptcy} pokazują, że na dużym zbiorze finansowym wszystkie cztery metody osiągnęły pełną zbieżność ($100\%$) oraz niską zmienność wyników między podziałami. Najwyższe średnie wartości częściowego pola uzyskały regresja logistyczna oraz \texttt{pAUC\_ALG1}, przy czym wyniki obu metod są bardzo zbliżone i~mieszczą się w~granicach odchylenia standardowego, a niewiele niższy rezultat odnotował również \texttt{pAUC\_ALG2}. Wyraźny kontrast widać w~przypadku metody \texttt{AUC\_EMPIRICAL}, która uzyskała najwyższe pełne $\mathrm{AUC}$, lecz wypadła zdecydowanie najsłabiej pod względem $\mathrm{pAUC}$. Wynik ten dobrze potwierdza, że wysoka globalna zdolność dyskryminacyjna nie gwarantuje dobrej czułości przy rygorystycznym ograniczeniu fałszywych alarmów -- estymator ten poprawił rozdzielenie klas w~dalszej części krzywej ROC kosztem obszaru $\mathrm{FPR} \le 0{,}1$. Duża liczebność próby wpłynęła znacząco na czas obliczeń: w~porównaniu z~poprzednimi zbiorami oraz badaniem symulacyjnym gwałtownie wzrósł on w~przypadku metod opartych na wielokrotnym wyznaczaniu empirycznej krzywej ROC.
+
+\bigskip
+
+\begin{figure}[htbp]
+	\centering
+	\makebox[\textwidth][l]{\hspace*{-2.5cm}%
+		\begin{subfigure}[b]{0.6\textwidth}
+			\centering
+			\includegraphics[width=\textwidth]{../scripts/figures/fig_real_bankruptcy_roc.pdf}
+			\caption{Pełne krzywe ROC.}
+			\label{fig:real_pb_roc}
+		\end{subfigure}%
+		\hspace{0.01\textwidth}%
+		\begin{subfigure}[b]{0.6\textwidth}
+			\centering
+			\includegraphics[width=\textwidth]{../scripts/figures/fig_real_bankruptcy_pauc.pdf}
+			\caption{Zbliżenie na obszar wysokiej swoistości.}
+			\label{fig:real_pb_pauc}
+		\end{subfigure}%
+	}
+	\caption{Porównanie krzywych ROC dla zbioru \textit{Polish Companies Bankruptcy}.}
+	\label{fig:real_pb}
+\end{figure}
+
+W~przeciwieństwie do dwóch mniejszych zbiorów medycznych, krzywe ROC na Rysunku~\ref{fig:real_pb} mają niemal gładki przebieg i~nie wykazują wyraźnej postaci schodkowej. Wynika to bezpośrednio ze znacznie większej liczebności próby, dzięki czemu pojedyncze skoki na osiach $\mathrm{FPR}$ i~$\mathrm{TPR}$ są bardzo drobne, a~krzywa empiryczna dobrze przybliża swój ciągły odpowiednik teoretyczny. W~obszarze wysokiej swoistości (Rysunek~\ref{fig:real_pb_pauc}) krzywe dla \texttt{LOGIT}, \texttt{pAUC\_ALG1} oraz \texttt{pAUC\_ALG2} przebiegają bardzo blisko siebie i~osiągają ok.~$50\%$ czułości przy $\mathrm{FPR} = 0{,}10$, podczas gdy \texttt{AUC\_EMPIRICAL} wyraźnie od nich odstaje -- w~okolicach $\mathrm{FPR} = 0{,}05$ jego czułość jest niższa o~około $10$ punktów procentowych.
+
+Zestawienie obu wykresów wyraźnie ilustruje zjawisko przecinania się krzywych ROC. Na wykresie pełnym (Rysunek~\ref{fig:real_pb_roc}) powyżej $\mathrm{FPR} \approx 0{,}25$ krzywa \texttt{AUC\_EMPIRICAL} wyprzedza pozostałe metody i~utrzymuje przewagę aż do prawego krańca wykresu, a~tuż za nią plasuje się \texttt{pAUC\_ALG2}. Obraz z~wykresów jest przy tym w~pełni spójny ze średnimi z~walidacji krzyżowej w~Tabeli~\ref{tab:real_bankruptcy} -- w~przeciwieństwie do małego zbioru \textit{Parkinson's Disease}, duża liczebność podziałów eliminuje tu efekt przesunięcia progów między podzbiorami testowymi. 
+
+W~kontekście oceny ryzyka kredytowego ma to istotne znaczenie praktyczne: przy ograniczeniu odsetka fałszywych alarmów wśród firm wypłacalnych do~$10\%$ regresja logistyczna oraz oba estymatory dedykowane pozwalają wychwycić połowę przedsiębiorstw zagrożonych upadłością. Zdecydowanie mniej korzystna okazuje się natomiast bezpośrednia maksymalizacja pełnego $\mathrm{AUC}$, która poprawia rozdzielenie klas dopiero przy niskiej swoistości kosztem słabszej wykrywalności bankrutów przy rygorystycznych progach $\mathrm{FPR}$.
+
+\newpage 
+
+\section{Podsumowanie i~wnioski}
+\label{sec:podsumowanie}
+
+Celem projektu była teoretyczna i~empiryczna ocena skuteczności predykcyjnej, stabilności numerycznej oraz kosztu obliczeniowego czterech metod wyznaczania kombinacji liniowej predyktorów w~zadaniu maksymalizacji częściowego pola pod krzywą ROC ($\mathrm{pAUC}_u$ dla $u = 0{,}1$, odpowiadającego swoistości co najmniej $90\%$). Porównano metody klasycznej regresji logistycznej (\texttt{LOGIT}), bezpośredniej maksymalizacji empirycznego pola pod krzywą ROC (\texttt{AUC\_EMPIRICAL}) i~dwa dedykowane algorytmy zaproponowane przez Yu i~Parka (2015) -- przeszukiwanie jednowymiarowej siatki (\texttt{pAUC\_ALG1}) oraz procedurę iteracyjną punktu stałego (\texttt{pAUC\_ALG2}). Zestawienie przeprowadzono zarówno w~kontrolowanym badaniu symulacyjnym Monte Carlo, jak i~na trzech zróżnicowanych zbiorach danych rzeczywistych z~medycyny oraz finansów.
+
+Przeprowadzone eksperymenty jednoznacznie pokazują, że nie istnieje jedna metoda dominująca we wszystkich warunkach, a~wybór właściwego estymatora zależy przede wszystkim od struktury kowariancji w~klasach, odstępstw od normalności oraz liczebności próby. Najważniejsze wnioski płynące z~części symulacyjnej i~empirycznej można ująć w~następujących punktach:
+\begin{itemize}
+	\item \textbf{Kluczowa rola różnic w~macierzach kowariancji.} Gdy założenia wielowymiarowej normalności i~równości macierzy kowariancji są spełnione (Scenariusz~1), klasyczna regresja logistyczna pozostaje optymalna zarówno dla pełnego $\mathrm{AUC}$, jak i~dla $\mathrm{pAUC}$, oferując przy tym najkrótszy czas obliczeń. Wprowadzenie nierównych macierzy kowariancji (Scenariusz~2) oraz silnej asymetrii (Scenariusz~3) odwraca jednak układ wyników na korzyść metod dedykowanych -- przede wszystkim nieparametrycznego \texttt{pAUC\_ALG1}, który w~obszarze wysokiej swoistości zapewnia wyraźny wzrost czułości przy zachowaniu $100\%$ zbieżności. Zjawisko to znalazło silne potwierdzenie na zbiorze \textit{Breast Tissue}, gdzie przy nierównych wariancjach i~skośności \texttt{pAUC\_ALG1} zdecydowanie przewyższył wszystkie pozostałe podejścia.
+	\item \textbf{Optymalizacja globalnego $\mathrm{AUC}$ kosztem wysokiej swoistości.} Maksymalizacja pełnego $\mathrm{AUC}$ nie gwarantuje wysokiej wykrywalności przy rygorystycznym ograniczeniu fałszywych alarmów. Najwyraźniej pokazał to zbiór \textit{Polish Companies Bankruptcy}, w~którym \texttt{AUC\_EMPIRICAL} uzyskał najwyższe pełne $\mathrm{AUC}$, lecz wypadł najsłabiej pod względem $\mathrm{pAUC}$ -- przecinanie się krzywych ROC sprawiło, że poprawa klasyfikacji nastąpiła dopiero przy niskiej swoistości ($\mathrm{FPR} > 0{,}25$) kosztem kluczowego przedziału $\mathrm{FPR} \le 0{,}1$.
+	\item \textbf{Odmienna wrażliwość obu algorytmów Yu i~Parka.} Zastąpienie parametrycznej całki binormalnej empirycznym estymatorem $\widehat{\mathrm{pAUC}}_u$ zapewniło metodzie \texttt{pAUC\_ALG1} wysoką odporność na skośność danych oraz brak ryzyka utknięcia w~maksimach lokalnych. Ceną za to jest jednak długi czas obliczeń, a~także podatność na nadmierne dopasowanie przy bardzo małej liczbie niezależnych obserwacji kontrolnych (co uwidoczniło się w~grupowej walidacji dla zbioru \textit{Parkinson's Disease}). Z~kolei parametryczny \texttt{pAUC\_ALG2} jest wielokrotnie szybszy i~dobrze skaluje się z~rozmiarem danych, lecz silnie traci skuteczność i~stabilność przy skośności oraz na małych, nieregularnych próbach (Scenariusz~3 oraz \textit{Breast Tissue}). Po ustabilizowaniu rozkładów lub przy łagodniejszej asymetrii (\textit{Parkinson's Disease} oraz winsoryzowane dane \textit{Polish Companies Bankruptcy}) odzyskuje jednak stabilność i~stanowi bardzo konkurencyjne rozwiązanie.
+	\item \textbf{Wrażliwość na ciężkie ogony oraz rola regresji logistycznej jako modelu bazowego.} W~obecności częstych wartości odstających (Scenariusz~4) oba algorytmy oparte na próbkowych macierzach kowariancji ustępowały metodom globalnym (\texttt{AUC\_EMPIRICAL} i~\texttt{LOGIT}), a~w~przypadku \texttt{pAUC\_ALG2} spadła także zbieżność. Jednocześnie wyniki na danych rzeczywistych pokazały, że na większej próbie po odpowiednim przygotowaniu danych (\textit{Polish Companies Bankruptcy}) lub przy bardzo małej liczbie niezależnych pacjentów (\textit{Parkinson's Disease}) klasyczny \texttt{LOGIT} potrafi w~obszarze wysokiej swoistości dorównać metodom dedykowanym.
+\end{itemize}
+
+Z~praktycznego punktu widzenia regresja logistyczna powinna pozostać pierwszym, szybkim modelem odniesienia. Jeżeli jednak kluczowa jest wysoka swoistość, a~wstępna analiza wskazuje na wyraźne różnice w~strukturze kowariancji klas lub asymetrię rozkładów, warto sprawdzić \texttt{pAUC\_ALG1} jako metodę alternatywną wobec modelu bazowego. Choć przeprowadzone eksperymenty pokazują, że nie gwarantuje on przewagi w~każdej sytuacji (zwłaszcza w~obecności ciężkich ogonów czy przy bardzo małej liczbie niezależnych obserwacji w~grupie kontrolnej), przy akceptowalnym czasie obliczeń potrafi przynieść wyraźną poprawę $\mathrm{pAUC}$ przy zachowaniu pełnej zbieżności. Natomiast \texttt{pAUC\_ALG2} można rozważyć przede wszystkim tam, gdzie istotna jest szybkość obliczeń na większych, oczyszczonych zbiorach lub przy łagodniejszych odstępstwach od normalności -- każdorazowo weryfikując jednak jego stabilność w~zestawieniu z~regresją logistyczną. Z~kolei \texttt{AUC\_EMPIRICAL} jest użyteczny przede wszystkim wtedy, gdy celem jest globalna separacja klas, a~nie praca przy rygorystycznym progu $\mathrm{FPR}$.
+
+Analizowane podejście wiąże się z~kilkoma istotnymi ograniczeniami, które jednocześnie wyznaczają kierunki dalszych badań. Po pierwsze, praca koncentrowała się wyłącznie na klasyfikatorach liniowych; przy silnie zróżnicowanych macierzach kowariancji optymalna granica decyzyjna ma jednak postać nieliniową, co uzasadnia porównanie badanych metod z~klasyfikatorami kwadratowymi lub nieliniowymi zoptymalizowanymi pod kątem $\mathrm{pAUC}$. Po drugie, konieczność odwracania próbkowych macierzy kowariancji ogranicza stosowalność obu algorytmów Yu i~Parka do zagadnień o~niewielkim wymiarze ($d < \min(n_D, n_H)$) oraz zwiększa ich wrażliwość na współliniowość i~obserwacje odstające. Warto zatem zbadać zastąpienie klasycznych macierzy kowariancji estymatorami odpornymi (np.~metodą najmniejszego wyznacznika kowariancji) oraz wprowadzenie regularyzacji umożliwiającej analizę danych wysokowymiarowych. Po trzecie, w~projekcie zastosowano uproszczoną wersję \texttt{pAUC\_ALG2} z~pojedynczym punktem startowym oraz zbadano wyłącznie jeden próg swoistości ($u = 0{,}1$). W~dalszych pracach uzasadnione byłoby sprawdzenie wpływu wielopunktowej inicjalizacji na stabilność \texttt{pAUC\_ALG2}, przeprowadzenie analizy wrażliwości dla innych progów $u$ (np.~$u = 0{,}05$ oraz $u = 0{,}2$), a~także przyspieszenie metod empirycznych i~wygładzonych (takich jak estymator \texttt{SAUC} czy wygładzone odpowiedniki $\mathrm{pAUC}$).
+
+\bigskip
+
+\vspace*{\fill}
+
+\noindent\textbf{Wykorzystanie AI.}  
+
+\noindent{Narzędzia sztucznej inteligencji zostały wykorzystane wyłącznie pomocniczo -- do~generowania kodu tworzącego wykresy oraz do~sprawdzania poprawności językowej i~stylistycznej tekstu. Wszystkie wyniki merytoryczne, obliczenia oraz interpretacje zostały przygotowane samodzielnie przez~autorów.}
+
+
+\newpage
+\bibliographystyle{apalike}
+\bibliography{bibliografia}
+
+
+
+
+\end{document}

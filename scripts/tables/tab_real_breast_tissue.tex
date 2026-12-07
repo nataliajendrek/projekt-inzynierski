@@ -1,0 +1,15 @@
+\begin{table}[htbp]
+\centering
+\caption{Breast Tissue}
+\label{tab:real_breast_tissue}
+\begin{tabular}{lrrrr}
+\toprule
+\textbf{Metoda} & \textbf{pAUC (SD)} & \textbf{AUC (SD)} & \textbf{Zbieżność [\%]} & \textbf{Czas [ms]} \\
+\midrule
+LOGIT & 0.0480 (0.0386) & 0.8706 (0.1479) & 60.0\% & 4.0 \\
+AUC\_EMPIRICAL & 0.0480 (0.0386) & 0.8706 (0.1479) & 100.0\% & 38.8 \\
+pAUC\_ALG1 & 0.0623 (0.0309) & 0.9576 (0.0371) & 100.0\% & 198.0 \\
+pAUC\_ALG2 & 0.0040 (0.0089) & 0.5535 (0.1842) & 80.0\% & 12.7 \\
+\bottomrule
+\end{tabular}
+\end{table}

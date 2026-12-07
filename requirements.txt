@@ -1,0 +1,13 @@
+# Środowisko obliczeniowe użyte do wygenerowania wyników
+# R version: 4.4.1 (2024-06-14 ucrt)
+# Platform: x86_64-w64-mingw32/x64 (Windows 11 x64)
+# Locale: Polish_Poland.utf8 (LC_NUMERIC=C)
+#
+# Zewnętrzne pakiety R (CRAN) wymagane przez projekt:
+dplyr (>= 1.1.4)
+pROC (>= 1.19.0.1)
+future (>= 1.49.0)
+future.apply (>= 1.11.3)
+MASS (>= 7.3-60.2)
+ggplot2 (>= 3.5.1)
+gridExtra (>= 2.3)

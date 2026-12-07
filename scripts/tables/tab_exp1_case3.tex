@@ -1,0 +1,25 @@
+\begin{table}[htbp]
+\centering
+\caption{Scenariusz~3: Rozkład logarytmiczno-normalny (silna asymetria)}
+\label{tab:exp1_case3}
+\begin{tabular}{clrrrr}
+\toprule
+\textbf{$n$} & \textbf{Metoda} & \textbf{pAUC (SD)} & \textbf{AUC (SD)} & \textbf{Zbieżność [\%]} & \textbf{Czas [ms]} \\
+\midrule
+20 & LOGIT & 0.0338 (0.0056) & 0.8209 (0.0392) & 99.5\% & 3.00 \\
+ & AUC\_EMPIRICAL & 0.0344 (0.0053) & 0.8260 (0.0356) & 99.7\% & 27.30 \\
+ & pAUC\_ALG1 & 0.0349 (0.0068) & 0.8029 (0.0530) & 100.0\% & 328.00 \\
+ & pAUC\_ALG2 & 0.0325 (0.0067) & 0.8058 (0.0614) & 99.9\% & 4.40 \\
+\addlinespace
+40 & LOGIT & 0.0367 (0.0037) & 0.8414 (0.0236) & 100.0\% & 6.20 \\
+ & AUC\_EMPIRICAL & 0.0370 (0.0032) & 0.8484 (0.0195) & 99.7\% & 88.50 \\
+ & pAUC\_ALG1 & 0.0380 (0.0045) & 0.8206 (0.0339) & 100.0\% & 687.60 \\
+ & pAUC\_ALG2 & 0.0353 (0.0049) & 0.8264 (0.0348) & 100.0\% & 8.80 \\
+\addlinespace
+80 & LOGIT & 0.0384 (0.0024) & 0.8527 (0.0147) & 100.0\% & 6.90 \\
+ & AUC\_EMPIRICAL & 0.0379 (0.0018) & 0.8606 (0.0090) & 99.7\% & 121.60 \\
+ & pAUC\_ALG1 & 0.0400 (0.0029) & 0.8305 (0.0249) & 100.0\% & 691.80 \\
+ & pAUC\_ALG2 & 0.0370 (0.0039) & 0.8364 (0.0257) & 100.0\% & 9.50 \\
+\bottomrule
+\end{tabular}
+\end{table}
